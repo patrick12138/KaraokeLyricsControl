@@ -80,14 +80,22 @@ public static class KscParser
 
         var startMs = ParseTime(startTimeStr) + offset;
         var endMs = ParseTime(endTimeStr) + offset;
+        var lineDurationMs = endMs - startMs;  // 行的实际时长
 
         // 解析逐字
         var wordMatches = WordRegex.Matches(wordsStr);
-        var durations = durationsStr.Split(',').Select(s => int.TryParse(s.Trim(), out var v) ? v : 0).ToArray();
+        var rawDurations = durationsStr.Split(',').Select(s => int.TryParse(s.Trim(), out var v) ? v : 0).ToArray();
+
+        // 计算 duration 总和（用于缩放）
+        var durationSum = rawDurations.Sum();
+
+        // 计算缩放因子：实际时长 / duration总和
+        // 如果 durationSum 为 0，则使用 1.0 避免除零
+        var scaleFactor = durationSum > 0 ? (double)lineDurationMs / durationSum : 1.0;
 
         var words = new List<LyricWord>();
         var fullText = new System.Text.StringBuilder();
-        int currentOffset = 0;
+        double currentOffset = 0;  // 使用 double 以保持精度
         int wordIndex = 0;
         string? language = null;
 
@@ -95,33 +103,34 @@ public static class KscParser
         {
             var text = wordMatch.Groups[1].Value;
 
-            // 检查是否是语言标识
-            if (wordIndex == 0 && LanguagePrefixes.Contains(text))
+            // 检查是否是语言/角色标识
+            if (wordIndex == 0 && IsRolePrefix(text))
             {
                 language = text;
-                // 跳过语言标识，但消耗第一个 duration (通常是 0)
-                if (wordIndex < durations.Length)
+                // 跳过角色标识，消耗第一个 duration (通常是 0)
+                if (wordIndex < rawDurations.Length)
                 {
-                    currentOffset += durations[wordIndex];
+                    currentOffset += rawDurations[wordIndex] * scaleFactor;
                 }
                 wordIndex++;
                 continue;
             }
 
-            // 获取持续时间
-            int duration = wordIndex < durations.Length ? durations[wordIndex] : 100;
+            // 获取原始持续时间并缩放
+            int rawDuration = wordIndex < rawDurations.Length ? rawDurations[wordIndex] : 100;
+            int scaledDuration = (int)Math.Round(rawDuration * scaleFactor);
 
             var word = new LyricWord
             {
                 Text = text,
-                OffsetMs = currentOffset,
-                DurationMs = duration,
-                AbsoluteStartMs = startMs + currentOffset
+                OffsetMs = (int)Math.Round(currentOffset),
+                DurationMs = scaledDuration,
+                AbsoluteStartMs = startMs + (int)Math.Round(currentOffset)
             };
 
             words.Add(word);
             fullText.Append(text);
-            currentOffset += duration;
+            currentOffset += rawDuration * scaleFactor;
             wordIndex++;
         }
 
@@ -131,12 +140,28 @@ public static class KscParser
         return new LyricLine
         {
             StartTimeMs = startMs,
-            DurationMs = endMs - startMs,
+            DurationMs = lineDurationMs,
             Words = words,
             FullText = fullText.ToString(),
             RawText = wordsStr,
             Role = language // 用语言作为"角色"以便区分颜色
         };
+    }
+
+    /// <summary>
+    /// 检查是否是角色/语言前缀
+    /// </summary>
+    private static bool IsRolePrefix(string text)
+    {
+        // 单字语言标识
+        if (LanguagePrefixes.Contains(text))
+            return true;
+
+        // 角色标识，如 "男：" "女：" 等
+        if (text.EndsWith("：") || text.EndsWith(":"))
+            return true;
+
+        return false;
     }
 
     /// <summary>

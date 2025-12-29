@@ -7,6 +7,9 @@ namespace KaraokeLyricsControl.Models;
 /// </summary>
 public class LyricRole
 {
+    /// <summary>KTV风格深蓝色高亮</summary>
+    public static readonly Color KtvBlue = Color.FromRgb(0x1E, 0x5A, 0xAF); // #1E5AAF
+
     /// <summary>角色标识（如 M, F, D）</summary>
     public string Id { get; set; } = string.Empty;
 
@@ -17,7 +20,7 @@ public class LyricRole
     public Color NormalColor { get; set; } = Colors.White;
 
     /// <summary>已唱部分颜色（高亮）</summary>
-    public Color HighlightColor { get; set; } = Colors.Yellow;
+    public Color HighlightColor { get; set; } = KtvBlue;
 
     /// <summary>描边颜色</summary>
     public Color StrokeColor { get; set; } = Colors.Black;
@@ -28,37 +31,37 @@ public class LyricRole
         Id = "",
         DisplayName = "默认",
         NormalColor = Colors.White,
-        HighlightColor = Colors.Yellow,
+        HighlightColor = KtvBlue,
         StrokeColor = Colors.Black
     };
 
-    /// <summary>创建男声角色</summary>
+    /// <summary>创建男声角色（蓝色高亮）</summary>
     public static LyricRole Male => new()
     {
         Id = "M",
         DisplayName = "男声",
         NormalColor = Colors.White,
-        HighlightColor = Colors.Cyan,
-        StrokeColor = Colors.DarkBlue
+        HighlightColor = KtvBlue,
+        StrokeColor = Colors.Black
     };
 
-    /// <summary>创建女声角色</summary>
+    /// <summary>创建女声角色（粉色高亮）</summary>
     public static LyricRole Female => new()
     {
         Id = "F",
         DisplayName = "女声",
         NormalColor = Colors.White,
-        HighlightColor = Colors.Magenta,
-        StrokeColor = Colors.DarkMagenta
+        HighlightColor = Color.FromRgb(0xE9, 0x1E, 0x63), // #E91E63 粉色
+        StrokeColor = Colors.Black
     };
 
-    /// <summary>创建对唱角色</summary>
+    /// <summary>创建对唱角色（紫色高亮）</summary>
     public static LyricRole Duet => new()
     {
         Id = "D",
         DisplayName = "对唱",
         NormalColor = Colors.White,
-        HighlightColor = Colors.Orange,
-        StrokeColor = Colors.DarkOrange
+        HighlightColor = Color.FromRgb(0x9C, 0x27, 0xB0), // #9C27B0 紫色
+        StrokeColor = Colors.Black
     };
 }

@@ -89,15 +89,20 @@ public class KaraokeLyricsControl : Control
         DependencyProperty.Register(nameof(NormalColor), typeof(Color), typeof(KaraokeLyricsControl),
             new PropertyMetadata(Colors.White));
 
-    /// <summary>默认高亮颜色</summary>
+    /// <summary>默认高亮颜色（KTV风格深蓝色）</summary>
     public static readonly DependencyProperty HighlightColorProperty =
         DependencyProperty.Register(nameof(HighlightColor), typeof(Color), typeof(KaraokeLyricsControl),
-            new PropertyMetadata(Colors.Yellow));
+            new PropertyMetadata(Color.FromRgb(0x1E, 0x5A, 0xAF))); // #1E5AAF 深蓝色
 
     /// <summary>描边颜色</summary>
     public static readonly DependencyProperty StrokeColorProperty =
         DependencyProperty.Register(nameof(StrokeColor), typeof(Color), typeof(KaraokeLyricsControl),
             new PropertyMetadata(Colors.Black));
+
+    /// <summary>歌词时间偏移（毫秒）：负值=歌词提前，正值=歌词延后</summary>
+    public static readonly DependencyProperty LyricsOffsetProperty =
+        DependencyProperty.Register(nameof(LyricsOffset), typeof(int), typeof(KaraokeLyricsControl),
+            new PropertyMetadata(0));
 
     #endregion
 
@@ -155,6 +160,17 @@ public class KaraokeLyricsControl : Control
     {
         get => (Color)GetValue(StrokeColorProperty);
         set => SetValue(StrokeColorProperty, value);
+    }
+
+    /// <summary>
+    /// 歌词时间偏移（毫秒）
+    /// 负值 = 歌词提前显示高亮（音频比歌词慢时使用）
+    /// 正值 = 歌词延后显示高亮（音频比歌词快时使用）
+    /// </summary>
+    public int LyricsOffset
+    {
+        get => (int)GetValue(LyricsOffsetProperty);
+        set => SetValue(LyricsOffsetProperty, value);
     }
 
     /// <summary>角色配置</summary>
@@ -413,7 +429,25 @@ public class KaraokeLyricsControl : Control
         if (_line1 == null || _line2 == null)
             return;
 
-        var position = Position;
+        // 应用歌词偏移量：position + offset
+        // 如果 offset 为负，相当于歌词时间轴提前（适用于音频比歌词慢的情况）
+        var position = Position + LyricsOffset;
+
+        // 前奏检测：如果还没到第一行歌词开始时间（提前2秒显示），不显示任何内容
+        const int PRESHOW_MS = 2000; // 提前2秒显示歌词
+        if (_lines.Count > 0 && position < _lines[0].StartTimeMs - PRESHOW_MS)
+        {
+            // 前奏期间，清空显示
+            _line1.Text = string.Empty;
+            _line1.Progress = 0;
+            _line2.Text = string.Empty;
+            _line2.Progress = 0;
+            if (_indicator1 != null) _indicator1.Visibility = Visibility.Collapsed;
+            if (_indicator2 != null) _indicator2.Visibility = Visibility.Collapsed;
+            _currentLineIndex = -1;
+            return;
+        }
+
         var lineIndex = FindCurrentLineIndex(position);
 
         // 检测行变化
@@ -427,70 +461,80 @@ public class KaraokeLyricsControl : Control
             _currentLineIndex = lineIndex;
         }
 
-        // 确定当前行和下一行
-        LyricLine? currentLine = null;
-        LyricLine? nextLine = null;
+        // 当前行 + 预览行 模式：
+        // - 上方显示当前正在唱的行（带高亮进度）
+        // - 下方显示下一行预览（不高亮）
+        int currentIndex = _currentLineIndex >= 0 ? _currentLineIndex : 0;
+        int nextIndex = currentIndex + 1;
 
-        if (_currentLineIndex >= 0 && _currentLineIndex < _lines.Count)
-        {
-            currentLine = _lines[_currentLineIndex];
-            if (_currentLineIndex + 1 < _lines.Count)
-            {
-                nextLine = _lines[_currentLineIndex + 1];
-            }
-        }
+        LyricLine? currentLine = (currentIndex >= 0 && currentIndex < _lines.Count) ? _lines[currentIndex] : null;
+        LyricLine? nextLine = (nextIndex >= 0 && nextIndex < _lines.Count) ? _lines[nextIndex] : null;
 
-        // 双行交替显示逻辑
-        var isOddLine = _currentLineIndex % 2 == 0;
-        var activeLine = isOddLine ? _line1 : _line2;
-        var inactiveLine = isOddLine ? _line2 : _line1;
-        var activeIndicator = isOddLine ? _indicator1 : _indicator2;
-        var inactiveIndicator = isOddLine ? _indicator2 : _indicator1;
-
-        // 更新当前行
+        // 更新第一行（上方）- 当前正在唱的行
         if (currentLine != null)
         {
             var role = GetRole(currentLine.Role);
-            activeLine.Text = currentLine.FullText;
-            activeLine.NormalFill = new SolidColorBrush(role.NormalColor);
-            activeLine.HighlightFill = new SolidColorBrush(role.HighlightColor);
-            activeLine.Stroke = new SolidColorBrush(role.StrokeColor);
-            activeLine.FontSize = LyricsFontSize;
-            activeLine.StrokeThickness = LyricsStrokeThickness;
-            activeLine.Progress = CalculateProgress(currentLine, position);
+            _line1.Text = currentLine.FullText;
+            _line1.NormalFill = new SolidColorBrush(role.NormalColor);
+            _line1.HighlightFill = new SolidColorBrush(role.HighlightColor);
+            _line1.Stroke = new SolidColorBrush(role.StrokeColor);
+            _line1.FontSize = LyricsFontSize;
+            _line1.StrokeThickness = LyricsStrokeThickness;
 
-            if (activeIndicator != null)
-                activeIndicator.Visibility = Visibility.Visible;
+            // 计算当前行的高亮进度
+            if (position < currentLine.StartTimeMs)
+            {
+                _line1.Progress = 0;  // 还没开始唱
+            }
+            else if (position >= currentLine.EndTimeMs)
+            {
+                _line1.Progress = 1.0;  // 已经唱完
+            }
+            else
+            {
+                _line1.Progress = CalculateProgress(currentLine, position);  // 正在唱
+            }
+
+            // 指示灯逻辑：只在歌词开始唱之前显示（预告功能）
+            if (_indicator1 != null)
+            {
+                _indicator1.Visibility = (position < currentLine.StartTimeMs)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
         }
         else
         {
-            activeLine.Text = string.Empty;
-            activeLine.Progress = 0;
-            if (activeIndicator != null)
-                activeIndicator.Visibility = Visibility.Collapsed;
+            _line1.Text = string.Empty;
+            _line1.Progress = 0;
+            if (_indicator1 != null) _indicator1.Visibility = Visibility.Collapsed;
         }
 
-        // 更新下一行（预览）
+        // 更新第二行（下方）- 下一行预览（不高亮）
         if (nextLine != null)
         {
             var role = GetRole(nextLine.Role);
-            inactiveLine.Text = nextLine.FullText;
-            inactiveLine.NormalFill = new SolidColorBrush(role.NormalColor);
-            inactiveLine.HighlightFill = new SolidColorBrush(role.HighlightColor);
-            inactiveLine.Stroke = new SolidColorBrush(role.StrokeColor);
-            inactiveLine.FontSize = LyricsFontSize;
-            inactiveLine.StrokeThickness = LyricsStrokeThickness;
-            inactiveLine.Progress = 0;
+            _line2.Text = nextLine.FullText;
+            _line2.NormalFill = new SolidColorBrush(role.NormalColor);
+            _line2.HighlightFill = new SolidColorBrush(role.HighlightColor);
+            _line2.Stroke = new SolidColorBrush(role.StrokeColor);
+            _line2.FontSize = LyricsFontSize;
+            _line2.StrokeThickness = LyricsStrokeThickness;
 
-            if (inactiveIndicator != null)
-                inactiveIndicator.Visibility = Visibility.Collapsed;
+            // 预览行：不高亮（Progress = 0）
+            _line2.Progress = 0;
+
+            // 指示灯逻辑：预览行显示指示灯
+            if (_indicator2 != null)
+            {
+                _indicator2.Visibility = Visibility.Visible;
+            }
         }
         else
         {
-            inactiveLine.Text = string.Empty;
-            inactiveLine.Progress = 0;
-            if (inactiveIndicator != null)
-                inactiveIndicator.Visibility = Visibility.Collapsed;
+            _line2.Text = string.Empty;
+            _line2.Progress = 0;
+            if (_indicator2 != null) _indicator2.Visibility = Visibility.Collapsed;
         }
     }
 

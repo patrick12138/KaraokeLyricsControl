@@ -20,47 +20,55 @@
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
 
-                            <!-- 第一行 -->
+                            <!-- 第一行（带指示灯） -->
                             <Grid Grid.Row="0" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
 
-                                <!-- 指示灯 -->
-                                <Ellipse x:Name="PART_Indicator1"
-                                         Grid.Column="0"
-                                         Width="12" Height="12"
-                                         Fill="#00FF00"
-                                         Margin="0,0,10,0"
-                                         VerticalAlignment="Center"
-                                         Visibility="Collapsed"/>
+                                <!-- 指示灯组 (4个蓝色圆点) - 在歌词上方 -->
+                                <StackPanel x:Name="PART_Indicator1"
+                                            Grid.Row="0"
+                                            Orientation="Horizontal"
+                                            HorizontalAlignment="Left"
+                                            Margin="0,0,0,5"
+                                            Visibility="Collapsed">
+                                    <Ellipse Width="16" Height="16" Fill="#0055DD" Margin="3,0"/>
+                                    <Ellipse Width="16" Height="16" Fill="#0055DD" Margin="3,0"/>
+                                    <Ellipse Width="16" Height="16" Fill="#0055DD" Margin="3,0"/>
+                                    <Ellipse Width="16" Height="16" Fill="#0055DD" Margin="3,0"/>
+                                </StackPanel>
 
                                 <!-- 歌词文字 -->
                                 <controls:KaraokeTextBlock x:Name="PART_Line1"
-                                                           Grid.Column="1"
+                                                           Grid.Row="1"
                                                            VerticalAlignment="Center"/>
                             </Grid>
 
-                            <!-- 第二行 -->
+                            <!-- 第二行（带指示灯） -->
                             <Grid Grid.Row="1" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
 
-                                <!-- 指示灯 -->
-                                <Ellipse x:Name="PART_Indicator2"
-                                         Grid.Column="0"
-                                         Width="12" Height="12"
-                                         Fill="#00FF00"
-                                         Margin="0,0,10,0"
-                                         VerticalAlignment="Center"
-                                         Visibility="Collapsed"/>
+                                <!-- 指示灯组 (4个蓝色圆点) - 在歌词上方 -->
+                                <StackPanel x:Name="PART_Indicator2"
+                                            Grid.Row="0"
+                                            Orientation="Horizontal"
+                                            HorizontalAlignment="Left"
+                                            Margin="0,0,0,5"
+                                            Visibility="Collapsed">
+                                    <Ellipse Width="16" Height="16" Fill="#0055DD" Margin="3,0"/>
+                                    <Ellipse Width="16" Height="16" Fill="#0055DD" Margin="3,0"/>
+                                    <Ellipse Width="16" Height="16" Fill="#0055DD" Margin="3,0"/>
+                                    <Ellipse Width="16" Height="16" Fill="#0055DD" Margin="3,0"/>
+                                </StackPanel>
 
                                 <!-- 歌词文字 -->
                                 <controls:KaraokeTextBlock x:Name="PART_Line2"
-                                                           Grid.Column="1"
+                                                           Grid.Row="1"
                                                            VerticalAlignment="Center"/>
                             </Grid>
                         </Grid>

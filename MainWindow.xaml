@@ -6,51 +6,41 @@
         xmlns:controls="clr-namespace:KaraokeLyricsControl.Controls"
         mc:Ignorable="d"
         Title="KTV 字幕控件演示" 
-        Height="600" Width="1000"
+        Height="720" Width="1280"
         Background="#1a1a2e"
         WindowStartupLocation="CenterScreen">
 
-    <Grid Margin="20">
+    <Grid Margin="10">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- 标题和元数据 -->
-        <StackPanel Grid.Row="0" Margin="0,0,0,20">
-            <TextBlock x:Name="TitleText" 
-                       Text="KTV 字幕控件演示" 
-                       FontSize="24" 
-                       FontWeight="Bold" 
-                       Foreground="White"
-                       HorizontalAlignment="Center"/>
-            <TextBlock x:Name="MetadataText" 
-                       Text="请加载 KRC 歌词文件" 
-                       FontSize="14" 
-                       Foreground="#888"
-                       HorizontalAlignment="Center"
-                       Margin="0,5,0,0"/>
-        </StackPanel>
+        <!-- 视频 + 字幕叠加区域 -->
+        <Grid Grid.Row="0">
+            <!-- 视频播放器 -->
+            <MediaElement x:Name="VideoPlayer"
+                          LoadedBehavior="Manual"
+                          UnloadedBehavior="Stop"
+                          Stretch="Uniform"
+                          MediaOpened="VideoPlayer_MediaOpened"
+                          MediaEnded="VideoPlayer_MediaEnded"/>
 
-        <!-- 歌词显示区域 -->
-        <Border Grid.Row="1" 
-                Background="#16213e" 
-                CornerRadius="10"
-                Padding="20">
+            <!-- 字幕控件叠加在视频底部 -->
             <controls:KaraokeLyricsControl x:Name="LyricsControl"
-                                            LyricsFontSize="48"
-                                            LyricsStrokeThickness="2"
+                                            LyricsFontSize="42"
+                                            LyricsStrokeThickness="3"
                                             NormalColor="White"
-                                            HighlightColor="Yellow"
-                                            StrokeColor="#333"
+                                            HighlightColor="#00BFFF"
+                                            StrokeColor="#003366"
+                                            VerticalAlignment="Bottom"
                                             HorizontalContentAlignment="Center"
-                                            VerticalContentAlignment="Center"/>
-        </Border>
+                                            Margin="20,0,20,30"/>
+        </Grid>
 
         <!-- 进度条 -->
-        <Grid Grid.Row="2" Margin="0,15,0,0">
+        <Grid Grid.Row="1" Margin="0,10,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="60"/>
                 <ColumnDefinition Width="*"/>
@@ -70,7 +60,6 @@
                     Value="0"
                     Margin="10,0"
                     VerticalAlignment="Center"
-                    ValueChanged="ProgressSlider_ValueChanged"
                     PreviewMouseDown="ProgressSlider_PreviewMouseDown"
                     PreviewMouseUp="ProgressSlider_PreviewMouseUp"/>
 
@@ -83,35 +72,43 @@
         </Grid>
 
         <!-- 控制按钮 -->
-        <StackPanel Grid.Row="3" 
-                    Orientation="Horizontal" 
+        <StackPanel Grid.Row="2"
+                    Orientation="Horizontal"
                     HorizontalAlignment="Center"
-                    Margin="0,15,0,0">
-            <Button Content="加载歌词" 
+                    Margin="0,10,0,0">
+            <Button Content="加载歌词"
                     Width="100" Height="35"
                     Margin="5"
                     Click="LoadLyrics_Click"/>
-            <Button Content="加载音频" 
+            <Button Content="加载视频"
                     Width="100" Height="35"
                     Margin="5"
-                    Click="LoadAudio_Click"/>
+                    Click="LoadVideo_Click"/>
             <Button x:Name="PlayPauseButton"
-                    Content="播放" 
+                    Content="播放"
                     Width="100" Height="35"
                     Margin="5"
                     Click="PlayPause_Click"/>
-            <Button Content="停止" 
+            <Button Content="停止"
                     Width="100" Height="35"
                     Margin="5"
                     Click="Stop_Click"/>
-            <Button Content="-5s" 
+            <Button Content="-5s"
                     Width="60" Height="35"
                     Margin="5"
                     Click="Rewind_Click"/>
-            <Button Content="+5s" 
+            <Button Content="+5s"
                     Width="60" Height="35"
                     Margin="5"
                     Click="Forward_Click"/>
+
+            <!-- 歌词偏移调节 -->
+            <StackPanel Orientation="Horizontal" Margin="20,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="歌词偏移:" Foreground="White" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                <Button Content="-100ms" Width="65" Height="30" Margin="2" Click="OffsetMinus_Click" ToolTip="歌词提前100毫秒"/>
+                <TextBlock x:Name="OffsetText" Text="0ms" Foreground="#00BFFF" Width="60" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold"/>
+                <Button Content="+100ms" Width="65" Height="30" Margin="2" Click="OffsetPlus_Click" ToolTip="歌词延后100毫秒"/>
+            </StackPanel>
         </StackPanel>
     </Grid>
 </Window>
