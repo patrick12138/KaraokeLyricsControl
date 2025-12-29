@@ -51,7 +51,7 @@ public partial class MainWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Filter = "KRC 歌词文件|*.krc|所有文件|*.*",
+            Filter = "歌词文件|*.ksc;*.krc|KSC 歌词|*.ksc|KRC 歌词|*.krc|所有文件|*.*",
             Title = "选择歌词文件"
         };
 
@@ -59,7 +59,7 @@ public partial class MainWindow : Window
         {
             try
             {
-                LyricsControl.LoadKrcFile(dialog.FileName);
+                LyricsControl.LoadLyricsFile(dialog.FileName);
                 
                 // 更新元数据显示
                 var meta = LyricsControl.Metadata;
@@ -98,8 +98,8 @@ public partial class MainWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Filter = "音频文件|*.mp3;*.wav;*.wma;*.m4a|所有文件|*.*",
-            Title = "选择音频文件"
+            Filter = "媒体文件|*.mp3;*.mp4;*.wav;*.wma;*.m4a;*.avi|视频文件|*.mp4;*.avi|音频文件|*.mp3;*.wav;*.wma;*.m4a|所有文件|*.*",
+            Title = "选择音频/视频文件"
         };
 
         if (dialog.ShowDialog() == true)

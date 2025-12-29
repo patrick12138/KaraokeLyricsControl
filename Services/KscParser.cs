@@ -1,0 +1,158 @@
+using KaraokeLyricsControl.Models;
+using System.IO;
+using System.Text.RegularExpressions;
+
+namespace KaraokeLyricsControl.Services;
+
+/// <summary>
+/// KSC 歌词解析服务（酷我/派对歌词格式）
+/// 格式: karaoke.add('开始时间', '结束时间', '[语言][字1][字2]...', '持续时间列表')
+/// </summary>
+public static class KscParser
+{
+    /// <summary>
+    /// 歌词行正则：karaoke.add('00:09.526', '00:17.351', '[中][不][知][道]...', '0,145,145...')
+    /// </summary>
+    private static readonly Regex LineRegex = new(
+        @"karaoke\.add\('(\d{2}:\d{2}\.\d{3})',\s*'(\d{2}:\d{2}\.\d{3})',\s*'([^']+)',\s*'([^']+)'\)",
+        RegexOptions.Compiled);
+
+    /// <summary>
+    /// 逐字正则：[字] 或 [字带空格 ]
+    /// </summary>
+    private static readonly Regex WordRegex = new(@"\[([^\]]+)\]", RegexOptions.Compiled);
+
+    /// <summary>
+    /// 语言前缀：[中] [英] [粤] 等
+    /// </summary>
+    private static readonly HashSet<string> LanguagePrefixes = new() { "中", "英", "粤", "日", "韩", "法" };
+
+    /// <summary>
+    /// 解析 KSC 文件
+    /// </summary>
+    public static (KrcMetadata Metadata, List<LyricLine> Lines) ParseFile(string filePath)
+    {
+        var content = File.ReadAllText(filePath);
+        return Parse(content);
+    }
+
+    /// <summary>
+    /// 解析 KSC 内容
+    /// </summary>
+    public static (KrcMetadata Metadata, List<LyricLine> Lines) Parse(string content)
+    {
+        var metadata = new KrcMetadata();
+        var lines = new List<LyricLine>();
+
+        // 解析 TimeOffset
+        var offsetMatch = Regex.Match(content, @"karaoke\.TimeOffset\s*:=\s*(\d+)");
+        if (offsetMatch.Success)
+        {
+            metadata.Offset = int.Parse(offsetMatch.Groups[1].Value);
+        }
+
+        // 解析每行歌词
+        var matches = LineRegex.Matches(content);
+        foreach (Match match in matches)
+        {
+            var line = ParseLine(match, metadata.Offset);
+            if (line != null)
+            {
+                lines.Add(line);
+            }
+        }
+
+        // 计算总时长
+        if (lines.Count > 0)
+        {
+            metadata.Total = lines.Max(l => l.EndTimeMs);
+        }
+
+        return (metadata, lines);
+    }
+
+    private static LyricLine? ParseLine(Match match, int offset)
+    {
+        var startTimeStr = match.Groups[1].Value;  // 00:09.526
+        var endTimeStr = match.Groups[2].Value;    // 00:17.351
+        var wordsStr = match.Groups[3].Value;       // [中][不][知][道]...
+        var durationsStr = match.Groups[4].Value;   // 0,145,145...
+
+        var startMs = ParseTime(startTimeStr) + offset;
+        var endMs = ParseTime(endTimeStr) + offset;
+
+        // 解析逐字
+        var wordMatches = WordRegex.Matches(wordsStr);
+        var durations = durationsStr.Split(',').Select(s => int.TryParse(s.Trim(), out var v) ? v : 0).ToArray();
+
+        var words = new List<LyricWord>();
+        var fullText = new System.Text.StringBuilder();
+        int currentOffset = 0;
+        int wordIndex = 0;
+        string? language = null;
+
+        foreach (Match wordMatch in wordMatches)
+        {
+            var text = wordMatch.Groups[1].Value;
+
+            // 检查是否是语言标识
+            if (wordIndex == 0 && LanguagePrefixes.Contains(text))
+            {
+                language = text;
+                // 跳过语言标识，但消耗第一个 duration (通常是 0)
+                if (wordIndex < durations.Length)
+                {
+                    currentOffset += durations[wordIndex];
+                }
+                wordIndex++;
+                continue;
+            }
+
+            // 获取持续时间
+            int duration = wordIndex < durations.Length ? durations[wordIndex] : 100;
+
+            var word = new LyricWord
+            {
+                Text = text,
+                OffsetMs = currentOffset,
+                DurationMs = duration,
+                AbsoluteStartMs = startMs + currentOffset
+            };
+
+            words.Add(word);
+            fullText.Append(text);
+            currentOffset += duration;
+            wordIndex++;
+        }
+
+        if (words.Count == 0)
+            return null;
+
+        return new LyricLine
+        {
+            StartTimeMs = startMs,
+            DurationMs = endMs - startMs,
+            Words = words,
+            FullText = fullText.ToString(),
+            RawText = wordsStr,
+            Role = language // 用语言作为"角色"以便区分颜色
+        };
+    }
+
+    /// <summary>
+    /// 解析时间 "00:09.526" → 毫秒
+    /// </summary>
+    private static int ParseTime(string timeStr)
+    {
+        var parts = timeStr.Split(':');
+        if (parts.Length != 2)
+            return 0;
+
+        var minutes = int.Parse(parts[0]);
+        var secondsParts = parts[1].Split('.');
+        var seconds = int.Parse(secondsParts[0]);
+        var milliseconds = secondsParts.Length > 1 ? int.Parse(secondsParts[1]) : 0;
+
+        return (minutes * 60 + seconds) * 1000 + milliseconds;
+    }
+}

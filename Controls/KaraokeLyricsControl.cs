@@ -227,6 +227,48 @@ public class KaraokeLyricsControl : Control
     #region Public Methods
 
     /// <summary>
+    /// 加载歌词文件（自动检测格式：KRC/KSC）
+    /// </summary>
+    public void LoadLyricsFile(string filePath)
+    {
+        var ext = System.IO.Path.GetExtension(filePath).ToLowerInvariant();
+        
+        switch (ext)
+        {
+            case ".krc":
+                LoadKrcFile(filePath);
+                break;
+            case ".ksc":
+                LoadKscFile(filePath);
+                break;
+            default:
+                // 尝试按 KSC 格式解析（因为 KSC 是纯文本）
+                try
+                {
+                    LoadKscFile(filePath);
+                }
+                catch
+                {
+                    LoadKrcFile(filePath);
+                }
+                break;
+        }
+    }
+
+    /// <summary>
+    /// 加载 KSC 文件（酷我/派对格式）
+    /// </summary>
+    public void LoadKscFile(string filePath)
+    {
+        var (metadata, lines) = KscParser.ParseFile(filePath);
+        _metadata = metadata;
+        _lines = lines;
+        Duration = metadata.Total > 0 ? metadata.Total : (lines.LastOrDefault()?.EndTimeMs ?? 0);
+        _currentLineIndex = -1;
+        UpdateDisplay();
+    }
+
+    /// <summary>
     /// 加载 KRC 文件
     /// </summary>
     public void LoadKrcFile(string filePath)
