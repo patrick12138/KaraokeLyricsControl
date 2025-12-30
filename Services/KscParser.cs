@@ -51,6 +51,10 @@ public static class KscParser
             metadata.Offset = int.Parse(offsetMatch.Groups[1].Value);
         }
 
+        // // 固定延迟：所有歌词时间加 5 秒（5000ms）
+        // const int FIXED_DELAY_MS = 5000;
+        // metadata.Offset += FIXED_DELAY_MS;
+
         // 解析每行歌词
         var matches = LineRegex.Matches(content);
         foreach (Match match in matches)

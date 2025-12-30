@@ -50,6 +50,10 @@ public class KaraokeLyricsControl : Control
     private int _currentLineIndex = -1;
     private Dictionary<string, LyricRole> _roles = new();
 
+    /// <summary>动态角色颜色分配（每次加载歌词重置）</summary>
+    private Dictionary<string, LyricRole> _dynamicRoleCache = new();
+    private int _dynamicColorIndex = 0;
+
     #endregion
 
     #region Dependency Properties
@@ -103,6 +107,21 @@ public class KaraokeLyricsControl : Control
     public static readonly DependencyProperty LyricsOffsetProperty =
         DependencyProperty.Register(nameof(LyricsOffset), typeof(int), typeof(KaraokeLyricsControl),
             new PropertyMetadata(0));
+
+    /// <summary>全局延迟（毫秒）：所有歌词时间整体后移</summary>
+    public static readonly DependencyProperty GlobalDelayMsProperty =
+        DependencyProperty.Register(nameof(GlobalDelayMs), typeof(int), typeof(KaraokeLyricsControl),
+            new PropertyMetadata(0));
+
+    /// <summary>指示灯倒计时时长（毫秒）：默认4000ms，即4秒倒计时</summary>
+    public static readonly DependencyProperty IndicatorDurationMsProperty =
+        DependencyProperty.Register(nameof(IndicatorDurationMs), typeof(int), typeof(KaraokeLyricsControl),
+            new PropertyMetadata(4000));
+
+    /// <summary>指示灯间隔阈值（毫秒）：歌词行之间停顿超过此值才显示指示灯，默认5000ms</summary>
+    public static readonly DependencyProperty IndicatorGapThresholdMsProperty =
+        DependencyProperty.Register(nameof(IndicatorGapThresholdMs), typeof(int), typeof(KaraokeLyricsControl),
+            new PropertyMetadata(5000));
 
     #endregion
 
@@ -173,6 +192,37 @@ public class KaraokeLyricsControl : Control
         set => SetValue(LyricsOffsetProperty, value);
     }
 
+    /// <summary>
+    /// 全局延迟（毫秒）：所有歌词时间整体后移
+    /// 例如设置5000，则歌词会延迟5秒开始
+    /// </summary>
+    public int GlobalDelayMs
+    {
+        get => (int)GetValue(GlobalDelayMsProperty);
+        set => SetValue(GlobalDelayMsProperty, value);
+    }
+
+    /// <summary>
+    /// 指示灯倒计时时长（毫秒）
+    /// 默认4000ms，即4秒倒计时（4个点逐个消失）
+    /// </summary>
+    public int IndicatorDurationMs
+    {
+        get => (int)GetValue(IndicatorDurationMsProperty);
+        set => SetValue(IndicatorDurationMsProperty, value);
+    }
+
+    /// <summary>
+    /// 指示灯间隔阈值（毫秒）
+    /// 歌词行之间停顿超过此值才显示指示灯，默认5000ms
+    /// 设置为 0 表示始终显示指示灯（只要在倒计时范围内）
+    /// </summary>
+    public int IndicatorGapThresholdMs
+    {
+        get => (int)GetValue(IndicatorGapThresholdMsProperty);
+        set => SetValue(IndicatorGapThresholdMsProperty, value);
+    }
+
     /// <summary>角色配置</summary>
     public Dictionary<string, LyricRole> Roles
     {
@@ -206,10 +256,8 @@ public class KaraokeLyricsControl : Control
 
     public KaraokeLyricsControl()
     {
-        // 初始化默认角色
-        _roles["M"] = LyricRole.Male;
-        _roles["F"] = LyricRole.Female;
-        _roles["D"] = LyricRole.Duet;
+        // 角色通过智能识别自动分配，无需预设
+        // 用户可以通过 Roles 属性手动覆盖
 
         // 初始化计时器（约 60fps）
         _timer = new DispatcherTimer(DispatcherPriority.Render)
@@ -276,10 +324,12 @@ public class KaraokeLyricsControl : Control
     /// </summary>
     public void LoadKscFile(string filePath)
     {
+        ResetDynamicRoles();  // 重置动态角色缓存
         var (metadata, lines) = KscParser.ParseFile(filePath);
         _metadata = metadata;
         _lines = lines;
-        Duration = metadata.Total > 0 ? metadata.Total : (lines.LastOrDefault()?.EndTimeMs ?? 0);
+        ApplyGlobalDelay();  // 应用全局延迟
+        Duration = metadata.Total > 0 ? metadata.Total + GlobalDelayMs : (lines.LastOrDefault()?.EndTimeMs ?? 0);
         _currentLineIndex = -1;
         UpdateDisplay();
     }
@@ -289,10 +339,12 @@ public class KaraokeLyricsControl : Control
     /// </summary>
     public void LoadKrcFile(string filePath)
     {
+        ResetDynamicRoles();  // 重置动态角色缓存
         var (metadata, lines) = KrcParser.ParseFile(filePath);
         _metadata = metadata;
         _lines = lines;
-        Duration = metadata.Total > 0 ? metadata.Total : (lines.LastOrDefault()?.EndTimeMs ?? 0);
+        ApplyGlobalDelay();  // 应用全局延迟
+        Duration = metadata.Total > 0 ? metadata.Total + GlobalDelayMs : (lines.LastOrDefault()?.EndTimeMs ?? 0);
         _currentLineIndex = -1;
         UpdateDisplay();
     }
@@ -302,6 +354,7 @@ public class KaraokeLyricsControl : Control
     /// </summary>
     public void LoadKrcContent(string content)
     {
+        ResetDynamicRoles();  // 重置动态角色缓存
         var decrypted = content;
         // 如果是加密内容，尝试解密
         if (content.StartsWith("krc1"))
@@ -312,9 +365,31 @@ public class KaraokeLyricsControl : Control
         var (metadata, lines) = KrcParser.Parse(decrypted);
         _metadata = metadata;
         _lines = lines;
-        Duration = metadata.Total > 0 ? metadata.Total : (lines.LastOrDefault()?.EndTimeMs ?? 0);
+        ApplyGlobalDelay();  // 应用全局延迟
+        Duration = metadata.Total > 0 ? metadata.Total + GlobalDelayMs : (lines.LastOrDefault()?.EndTimeMs ?? 0);
         _currentLineIndex = -1;
         UpdateDisplay();
+    }
+
+    /// <summary>
+    /// 应用全局延迟到所有歌词行
+    /// </summary>
+    private void ApplyGlobalDelay()
+    {
+        if (GlobalDelayMs == 0)
+            return;
+
+        foreach (var line in _lines)
+        {
+            line.StartTimeMs += GlobalDelayMs;
+            // DurationMs 不变，EndTimeMs 是计算属性会自动更新
+
+            foreach (var word in line.Words)
+            {
+                word.AbsoluteStartMs += GlobalDelayMs;
+                // AbsoluteEndMs 是计算属性会自动更新
+            }
+        }
     }
 
     /// <summary>
@@ -433,18 +508,15 @@ public class KaraokeLyricsControl : Control
         // 如果 offset 为负，相当于歌词时间轴提前（适用于音频比歌词慢的情况）
         var position = Position + LyricsOffset;
 
-        // 前奏检测：如果还没到第一行歌词开始时间（提前2秒显示），不显示任何内容
-        const int PRESHOW_MS = 2000; // 提前2秒显示歌词
-        if (_lines.Count > 0 && position < _lines[0].StartTimeMs - PRESHOW_MS)
+        // 如果没有歌词，清空显示
+        if (_lines.Count == 0)
         {
-            // 前奏期间，清空显示
             _line1.Text = string.Empty;
             _line1.Progress = 0;
             _line2.Text = string.Empty;
             _line2.Progress = 0;
-            if (_indicator1 != null) _indicator1.Visibility = Visibility.Collapsed;
-            if (_indicator2 != null) _indicator2.Visibility = Visibility.Collapsed;
-            _currentLineIndex = -1;
+            UpdateIndicator(_indicator1, 0);
+            UpdateIndicator(_indicator2, 0);
             return;
         }
 
@@ -495,19 +567,18 @@ public class KaraokeLyricsControl : Control
                 _line1.Progress = CalculateProgress(currentLine, position);  // 正在唱
             }
 
-            // 指示灯逻辑：只在歌词开始唱之前显示（预告功能）
-            if (_indicator1 != null)
-            {
-                _indicator1.Visibility = (position < currentLine.StartTimeMs)
-                    ? Visibility.Visible
-                    : Visibility.Collapsed;
-            }
+            // 指示灯倒计时逻辑：
+            // 只有当与上一行的间隔 >= IndicatorGapThresholdMs 时才显示指示灯
+            // 第一行（没有上一行）视为间隔无限大，始终显示指示灯
+            int msUntilStart = currentLine.StartTimeMs - position;
+            bool shouldShowIndicator = ShouldShowIndicator(currentIndex);
+            UpdateIndicator(_indicator1, shouldShowIndicator ? msUntilStart : 0);
         }
         else
         {
             _line1.Text = string.Empty;
             _line1.Progress = 0;
-            if (_indicator1 != null) _indicator1.Visibility = Visibility.Collapsed;
+            UpdateIndicator(_indicator1, 0);
         }
 
         // 更新第二行（下方）- 下一行预览（不高亮）
@@ -524,36 +595,159 @@ public class KaraokeLyricsControl : Control
             // 预览行：不高亮（Progress = 0）
             _line2.Progress = 0;
 
-            // 指示灯逻辑：预览行显示指示灯
-            if (_indicator2 != null)
-            {
-                _indicator2.Visibility = Visibility.Visible;
-            }
+            // 预览行不显示指示灯
+            UpdateIndicator(_indicator2, 0);
         }
         else
         {
             _line2.Text = string.Empty;
             _line2.Progress = 0;
-            if (_indicator2 != null) _indicator2.Visibility = Visibility.Collapsed;
+            UpdateIndicator(_indicator2, 0);
         }
     }
 
+    /// <summary>
+    /// 更新指示灯倒计时显示
+    /// </summary>
+    /// <param name="indicator">指示灯容器（StackPanel）</param>
+    /// <param name="msUntilStart">距离开始唱的毫秒数（负数或0表示已开始）</param>
+    private void UpdateIndicator(FrameworkElement? indicator, int msUntilStart)
+    {
+        if (indicator == null)
+            return;
+
+        // 根据 IndicatorDurationMs 计算每个点代表的时间
+        // 默认4000ms，4个点，每个点1000ms
+        int totalDots = 4;
+        int msPerDot = IndicatorDurationMs / totalDots;
+
+        int visibleDots;
+        if (msUntilStart <= 0)
+        {
+            visibleDots = 0;  // 已开始唱，隐藏指示灯
+        }
+        else if (msUntilStart > IndicatorDurationMs)
+        {
+            visibleDots = 0;  // 超过倒计时时长，不显示指示灯
+        }
+        else
+        {
+            // 计算应该显示几个点（向上取整）
+            visibleDots = (int)Math.Ceiling((double)msUntilStart / msPerDot);
+            visibleDots = Math.Min(visibleDots, totalDots);
+        }
+
+        // 设置整个指示灯容器的可见性
+        indicator.Visibility = visibleDots > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        // 设置每个圆点的可见性（从右到左消失）
+        if (indicator is System.Windows.Controls.Panel panel)
+        {
+            for (int i = 0; i < panel.Children.Count; i++)
+            {
+                // 从右到左消失：第4个点先消失，然后第3个，以此类推
+                // i=0 是最左边，i=3 是最右边
+                // visibleDots=4 时，所有可见
+                // visibleDots=3 时，i=3 隐藏
+                // visibleDots=2 时，i=2,3 隐藏
+                // ...
+                bool shouldShow = i < visibleDots;
+                panel.Children[i].Visibility = shouldShow ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 判断当前行是否应该显示指示灯
+    /// </summary>
+    /// <param name="lineIndex">当前行索引</param>
+    /// <returns>是否应该显示指示灯</returns>
+    private bool ShouldShowIndicator(int lineIndex)
+    {
+        // IndicatorGapThresholdMs = 0 表示始终显示指示灯
+        if (IndicatorGapThresholdMs <= 0)
+            return true;
+
+        // 无效索引
+        if (lineIndex < 0 || lineIndex >= _lines.Count)
+            return false;
+
+        // 第一行：视为间隔无限大，始终显示指示灯
+        if (lineIndex == 0)
+            return true;
+
+        // 计算与上一行的间隔
+        var currentLine = _lines[lineIndex];
+        var previousLine = _lines[lineIndex - 1];
+        var gap = currentLine.StartTimeMs - previousLine.EndTimeMs;
+
+        // 间隔 >= 阈值才显示指示灯
+        return gap >= IndicatorGapThresholdMs;
+    }
+
+    /// <summary>
+    /// 重置动态角色缓存（每次加载新歌词时调用）
+    /// </summary>
+    private void ResetDynamicRoles()
+    {
+        _dynamicRoleCache.Clear();
+        _dynamicColorIndex = 0;
+    }
+
+    /// <summary>
+    /// 智能获取角色配置
+    /// 优先级：用户手动配置 > 固定关键词匹配 > 动态分配
+    /// </summary>
     private LyricRole GetRole(string? roleId)
     {
+        // 空角色ID：使用控件默认颜色
         if (string.IsNullOrEmpty(roleId))
         {
             return new LyricRole
             {
+                Type = RoleType.Default,
                 NormalColor = NormalColor,
                 HighlightColor = HighlightColor,
                 StrokeColor = StrokeColor
             };
         }
 
-        if (_roles.TryGetValue(roleId, out var role))
-            return role;
+        // 优先检查用户手动配置
+        if (_roles.TryGetValue(roleId, out var customRole))
+            return customRole;
 
-        return LyricRole.Default;
+        // 去掉冒号后的清洁ID（用于匹配和缓存）
+        var cleanId = roleId.TrimEnd('：', ':').Trim();
+
+        // 检查动态缓存（同一歌手保持同一颜色）
+        if (_dynamicRoleCache.TryGetValue(cleanId, out var cachedRole))
+            return cachedRole;
+
+        // 智能识别角色类型
+        var roleType = LyricRole.IdentifyRoleType(roleId);
+
+        LyricRole result = roleType switch
+        {
+            RoleType.Male => LyricRole.Male,
+            RoleType.Female => LyricRole.Female,
+            RoleType.Duet => LyricRole.Duet,
+            RoleType.Dynamic => LyricRole.CreateDynamic(cleanId, _dynamicColorIndex++),
+            _ => new LyricRole
+            {
+                Type = RoleType.Default,
+                NormalColor = NormalColor,
+                HighlightColor = HighlightColor,
+                StrokeColor = StrokeColor
+            }
+        };
+
+        // 缓存动态角色（保证同一歌手颜色一致）
+        if (roleType == RoleType.Dynamic)
+        {
+            _dynamicRoleCache[cleanId] = result;
+        }
+
+        return result;
     }
 
     private int FindCurrentLineIndex(int position)
