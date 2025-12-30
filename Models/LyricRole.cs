@@ -48,8 +48,8 @@ public class LyricRole
 
     #region 预定义颜色
 
-    /// <summary>男声高亮色 - 天蓝</summary>
-    public static readonly Color MaleHighlight = Color.FromRgb(0x4F, 0xC3, 0xF7); // #4FC3F7
+    /// <summary>男声高亮色 - 宝蓝</summary>
+    public static readonly Color MaleHighlight = Color.FromRgb(0x1B, 0x19, 0xBA); // #1B19BA
 
     /// <summary>女声高亮色 - 粉红</summary>
     public static readonly Color FemaleHighlight = Color.FromRgb(0xF4, 0x8F, 0xB1); // #F48FB1
@@ -57,8 +57,8 @@ public class LyricRole
     /// <summary>合唱高亮色 - 橙黄</summary>
     public static readonly Color DuetHighlight = Color.FromRgb(0xFF, 0xB7, 0x4D); // #FFB74D
 
-    /// <summary>KTV风格深蓝色高亮（默认）</summary>
-    public static readonly Color KtvBlue = Color.FromRgb(0x1E, 0x5A, 0xAF); // #1E5AAF
+    /// <summary>KTV风格蓝色高亮（默认）</summary>
+    public static readonly Color KtvBlue = Color.FromRgb(0x1B, 0x19, 0xBA); // #1B19BA
 
     #endregion
 

@@ -29,11 +29,6 @@
 
             <!-- 字幕控件叠加在视频底部 -->
             <controls:KaraokeLyricsControl x:Name="LyricsControl"
-                                            LyricsFontSize="42"
-                                            LyricsStrokeThickness="3"
-                                            NormalColor="White"
-                                            HighlightColor="#00BFFF"
-                                            StrokeColor="#003366"
                                             VerticalAlignment="Bottom"
                                             HorizontalContentAlignment="Center"
                                             Margin="20,0,20,30"/>

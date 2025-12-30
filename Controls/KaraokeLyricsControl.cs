@@ -81,27 +81,47 @@ public class KaraokeLyricsControl : Control
     /// <summary>歌词字体大小</summary>
     public static readonly DependencyProperty LyricsFontSizeProperty =
         DependencyProperty.Register(nameof(LyricsFontSize), typeof(double), typeof(KaraokeLyricsControl),
-            new PropertyMetadata(48.0));
+            new PropertyMetadata(52.0)); // 增大默认字号
+
+    /// <summary>歌词字体（推荐思源黑体 Heavy）</summary>
+    public static readonly DependencyProperty LyricsFontFamilyProperty =
+        DependencyProperty.Register(nameof(LyricsFontFamily), typeof(FontFamily), typeof(KaraokeLyricsControl),
+            new PropertyMetadata(new FontFamily("Source Han Sans SC Heavy, Source Han Sans SC, Noto Sans CJK SC, Microsoft YaHei")));
 
     /// <summary>描边粗细</summary>
     public static readonly DependencyProperty LyricsStrokeThicknessProperty =
         DependencyProperty.Register(nameof(LyricsStrokeThickness), typeof(double), typeof(KaraokeLyricsControl),
-            new PropertyMetadata(2.0));
+            new PropertyMetadata(3.0)); // 增加默认描边
 
     /// <summary>默认未唱颜色</summary>
     public static readonly DependencyProperty NormalColorProperty =
         DependencyProperty.Register(nameof(NormalColor), typeof(Color), typeof(KaraokeLyricsControl),
             new PropertyMetadata(Colors.White));
 
-    /// <summary>默认高亮颜色（KTV风格深蓝色）</summary>
+    /// <summary>默认高亮颜色（KTV风格宝蓝色）</summary>
     public static readonly DependencyProperty HighlightColorProperty =
         DependencyProperty.Register(nameof(HighlightColor), typeof(Color), typeof(KaraokeLyricsControl),
-            new PropertyMetadata(Color.FromRgb(0x1E, 0x5A, 0xAF))); // #1E5AAF 深蓝色
+            new PropertyMetadata(Color.FromRgb(0x1B, 0x19, 0xBA))); // #1B19BA 宝蓝色
 
     /// <summary>描边颜色</summary>
     public static readonly DependencyProperty StrokeColorProperty =
         DependencyProperty.Register(nameof(StrokeColor), typeof(Color), typeof(KaraokeLyricsControl),
             new PropertyMetadata(Colors.Black));
+
+    /// <summary>是否使用渐变高亮效果</summary>
+    public static readonly DependencyProperty UseGradientHighlightProperty =
+        DependencyProperty.Register(nameof(UseGradientHighlight), typeof(bool), typeof(KaraokeLyricsControl),
+            new PropertyMetadata(false)); // 默认禁用渐变，使用纯色
+
+    /// <summary>渐变高亮起始颜色（通常是白色/浅色，代表即将唱的部分）</summary>
+    public static readonly DependencyProperty HighlightGradientStartColorProperty =
+        DependencyProperty.Register(nameof(HighlightGradientStartColor), typeof(Color), typeof(KaraokeLyricsControl),
+            new PropertyMetadata(Colors.White));
+
+    /// <summary>渐变高亮结束颜色（高亮主色，代表已唱部分）</summary>
+    public static readonly DependencyProperty HighlightGradientEndColorProperty =
+        DependencyProperty.Register(nameof(HighlightGradientEndColor), typeof(Color), typeof(KaraokeLyricsControl),
+            new PropertyMetadata(Color.FromRgb(0x1B, 0x19, 0xBA))); // #1B19BA 宝蓝色
 
     /// <summary>歌词时间偏移（毫秒）：负值=歌词提前，正值=歌词延后</summary>
     public static readonly DependencyProperty LyricsOffsetProperty =
@@ -157,6 +177,16 @@ public class KaraokeLyricsControl : Control
         set => SetValue(LyricsFontSizeProperty, value);
     }
 
+    /// <summary>
+    /// 歌词字体
+    /// 推荐使用：思源黑体 (Source Han Sans SC) 或 Noto Sans CJK SC
+    /// </summary>
+    public FontFamily LyricsFontFamily
+    {
+        get => (FontFamily)GetValue(LyricsFontFamilyProperty);
+        set => SetValue(LyricsFontFamilyProperty, value);
+    }
+
     public double LyricsStrokeThickness
     {
         get => (double)GetValue(LyricsStrokeThicknessProperty);
@@ -179,6 +209,36 @@ public class KaraokeLyricsControl : Control
     {
         get => (Color)GetValue(StrokeColorProperty);
         set => SetValue(StrokeColorProperty, value);
+    }
+
+    /// <summary>
+    /// 是否使用渐变高亮效果
+    /// 启用后高亮部分会从起始颜色渐变到结束颜色，更具专业 KTV 效果
+    /// </summary>
+    public bool UseGradientHighlight
+    {
+        get => (bool)GetValue(UseGradientHighlightProperty);
+        set => SetValue(UseGradientHighlightProperty, value);
+    }
+
+    /// <summary>
+    /// 渐变高亮起始颜色（通常是白色/浅色）
+    /// 代表即将唱到的部分，营造"流动感"
+    /// </summary>
+    public Color HighlightGradientStartColor
+    {
+        get => (Color)GetValue(HighlightGradientStartColorProperty);
+        set => SetValue(HighlightGradientStartColorProperty, value);
+    }
+
+    /// <summary>
+    /// 渐变高亮结束颜色（高亮主色）
+    /// 代表已经唱过的部分
+    /// </summary>
+    public Color HighlightGradientEndColor
+    {
+        get => (Color)GetValue(HighlightGradientEndColorProperty);
+        set => SetValue(HighlightGradientEndColorProperty, value);
     }
 
     /// <summary>
@@ -520,6 +580,22 @@ public class KaraokeLyricsControl : Control
             return;
         }
 
+        // 前奏期间检测：如果还没进入指示灯倒计时范围，不显示歌词
+        // 只有当 position >= 第一行开始时间 - IndicatorDurationMs 时才开始显示
+        var firstLineStart = _lines[0].StartTimeMs;
+        if (position < firstLineStart - IndicatorDurationMs)
+        {
+            // 前奏期间，清空显示
+            _line1.Text = string.Empty;
+            _line1.Progress = 0;
+            _line2.Text = string.Empty;
+            _line2.Progress = 0;
+            UpdateIndicator(_indicator1, 0);
+            UpdateIndicator(_indicator2, 0);
+            _currentLineIndex = -1;
+            return;
+        }
+
         var lineIndex = FindCurrentLineIndex(position);
 
         // 检测行变化
@@ -533,45 +609,48 @@ public class KaraokeLyricsControl : Control
             _currentLineIndex = lineIndex;
         }
 
-        // 当前行 + 预览行 模式：
-        // - 上方显示当前正在唱的行（带高亮进度）
-        // - 下方显示下一行预览（不高亮）
-        int currentIndex = _currentLineIndex >= 0 ? _currentLineIndex : 0;
-        int nextIndex = currentIndex + 1;
+        // 成对显示模式：
+        // - 每两行为一组，同时显示在第一行和第二行位置
+        // - 第一行唱完后，第二行在原位置继续唱
+        // - 两行都唱完后，切换到下一组
+        int pairIndex = _currentLineIndex >= 0 ? _currentLineIndex / 2 : 0;
+        int positionInPair = _currentLineIndex >= 0 ? _currentLineIndex % 2 : 0;
 
-        LyricLine? currentLine = (currentIndex >= 0 && currentIndex < _lines.Count) ? _lines[currentIndex] : null;
-        LyricLine? nextLine = (nextIndex >= 0 && nextIndex < _lines.Count) ? _lines[nextIndex] : null;
+        int line1Index = pairIndex * 2;      // 组内第一行（上方，靠左）
+        int line2Index = pairIndex * 2 + 1;  // 组内第二行（下方，靠右）
 
-        // 更新第一行（上方）- 当前正在唱的行
-        if (currentLine != null)
+        LyricLine? topLine = (line1Index >= 0 && line1Index < _lines.Count) ? _lines[line1Index] : null;
+        LyricLine? bottomLine = (line2Index >= 0 && line2Index < _lines.Count) ? _lines[line2Index] : null;
+
+        // 更新第一行（上方，靠左）
+        if (topLine != null)
         {
-            var role = GetRole(currentLine.Role);
-            _line1.Text = currentLine.FullText;
+            var role = GetRole(topLine.Role);
+            _line1.Text = topLine.FullText;
             _line1.NormalFill = new SolidColorBrush(role.NormalColor);
-            _line1.HighlightFill = new SolidColorBrush(role.HighlightColor);
+            _line1.HighlightFill = CreateHighlightBrush(role.HighlightColor);
             _line1.Stroke = new SolidColorBrush(role.StrokeColor);
+            _line1.FontFamily = LyricsFontFamily;
             _line1.FontSize = LyricsFontSize;
             _line1.StrokeThickness = LyricsStrokeThickness;
 
-            // 计算当前行的高亮进度
-            if (position < currentLine.StartTimeMs)
+            // 第一行进度
+            if (position < topLine.StartTimeMs)
             {
                 _line1.Progress = 0;  // 还没开始唱
             }
-            else if (position >= currentLine.EndTimeMs)
+            else if (position >= topLine.EndTimeMs)
             {
                 _line1.Progress = 1.0;  // 已经唱完
             }
             else
             {
-                _line1.Progress = CalculateProgress(currentLine, position);  // 正在唱
+                _line1.Progress = CalculateProgress(topLine, position);  // 正在唱
             }
 
-            // 指示灯倒计时逻辑：
-            // 只有当与上一行的间隔 >= IndicatorGapThresholdMs 时才显示指示灯
-            // 第一行（没有上一行）视为间隔无限大，始终显示指示灯
-            int msUntilStart = currentLine.StartTimeMs - position;
-            bool shouldShowIndicator = ShouldShowIndicator(currentIndex);
+            // 指示灯：只有正在唱第一行且还没开始时显示
+            int msUntilStart = topLine.StartTimeMs - position;
+            bool shouldShowIndicator = (positionInPair == 0) && ShouldShowIndicator(line1Index);
             UpdateIndicator(_indicator1, shouldShowIndicator ? msUntilStart : 0);
         }
         else
@@ -581,22 +660,36 @@ public class KaraokeLyricsControl : Control
             UpdateIndicator(_indicator1, 0);
         }
 
-        // 更新第二行（下方）- 下一行预览（不高亮）
-        if (nextLine != null)
+        // 更新第二行（下方，靠右）
+        if (bottomLine != null)
         {
-            var role = GetRole(nextLine.Role);
-            _line2.Text = nextLine.FullText;
+            var role = GetRole(bottomLine.Role);
+            _line2.Text = bottomLine.FullText;
             _line2.NormalFill = new SolidColorBrush(role.NormalColor);
-            _line2.HighlightFill = new SolidColorBrush(role.HighlightColor);
+            _line2.HighlightFill = CreateHighlightBrush(role.HighlightColor);
             _line2.Stroke = new SolidColorBrush(role.StrokeColor);
+            _line2.FontFamily = LyricsFontFamily;
             _line2.FontSize = LyricsFontSize;
             _line2.StrokeThickness = LyricsStrokeThickness;
 
-            // 预览行：不高亮（Progress = 0）
-            _line2.Progress = 0;
+            // 第二行进度
+            if (position < bottomLine.StartTimeMs)
+            {
+                _line2.Progress = 0;  // 还没开始唱
+            }
+            else if (position >= bottomLine.EndTimeMs)
+            {
+                _line2.Progress = 1.0;  // 已经唱完
+            }
+            else
+            {
+                _line2.Progress = CalculateProgress(bottomLine, position);  // 正在唱
+            }
 
-            // 预览行不显示指示灯
-            UpdateIndicator(_indicator2, 0);
+            // 指示灯：只有正在唱第二行且还没开始时显示
+            int msUntilStart = bottomLine.StartTimeMs - position;
+            bool shouldShowIndicator = (positionInPair == 1) && ShouldShowIndicator(line2Index);
+            UpdateIndicator(_indicator2, shouldShowIndicator ? msUntilStart : 0);
         }
         else
         {
@@ -655,6 +748,36 @@ public class KaraokeLyricsControl : Control
                 panel.Children[i].Visibility = shouldShow ? Visibility.Visible : Visibility.Collapsed;
             }
         }
+    }
+
+    /// <summary>
+    /// 创建高亮画刷（支持渐变或纯色）
+    /// </summary>
+    /// <param name="highlightColor">角色的高亮颜色</param>
+    /// <returns>画刷</returns>
+    private Brush CreateHighlightBrush(Color highlightColor)
+    {
+        if (!UseGradientHighlight)
+        {
+            // 不使用渐变，返回纯色画刷
+            return new SolidColorBrush(highlightColor);
+        }
+
+        // 创建水平渐变画刷（从左到右）
+        // 渐变效果：白色 → 高亮色，营造"流动感"
+        var gradientBrush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0.5),
+            EndPoint = new Point(1, 0.5)
+        };
+
+        // 渐变色标：
+        // 0% - 起始颜色（白色，代表刚唱到的部分）
+        // 100% - 结束颜色（高亮色，代表已唱过的部分）
+        gradientBrush.GradientStops.Add(new GradientStop(HighlightGradientStartColor, 0.0));
+        gradientBrush.GradientStops.Add(new GradientStop(highlightColor, 1.0));
+
+        return gradientBrush;
     }
 
     /// <summary>
