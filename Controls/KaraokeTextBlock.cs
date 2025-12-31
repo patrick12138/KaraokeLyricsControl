@@ -67,22 +67,22 @@ public class KaraokeTextBlock : FrameworkElement
     /// <summary>阴影颜色</summary>
     public static readonly DependencyProperty ShadowColorProperty =
         DependencyProperty.Register(nameof(ShadowColor), typeof(Color), typeof(KaraokeTextBlock),
-            new FrameworkPropertyMetadata(Color.FromArgb(180, 0, 0, 0), FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(Color.FromArgb(220, 0, 0, 0), FrameworkPropertyMetadataOptions.AffectsRender));
 
     /// <summary>阴影X偏移</summary>
     public static readonly DependencyProperty ShadowOffsetXProperty =
         DependencyProperty.Register(nameof(ShadowOffsetX), typeof(double), typeof(KaraokeTextBlock),
-            new FrameworkPropertyMetadata(2.0, FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(4.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
     /// <summary>阴影Y偏移</summary>
     public static readonly DependencyProperty ShadowOffsetYProperty =
         DependencyProperty.Register(nameof(ShadowOffsetY), typeof(double), typeof(KaraokeTextBlock),
-            new FrameworkPropertyMetadata(2.0, FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(4.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
     /// <summary>阴影模糊半径（通过多层绘制模拟）</summary>
     public static readonly DependencyProperty ShadowBlurRadiusProperty =
         DependencyProperty.Register(nameof(ShadowBlurRadius), typeof(double), typeof(KaraokeTextBlock),
-            new FrameworkPropertyMetadata(3.0, FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
     #endregion
 
@@ -267,7 +267,11 @@ public class KaraokeTextBlock : FrameworkElement
         // 4. 绘制已唱部分（描边变白色 + 高亮填充）
         if (clipWidth > 0)
         {
-            var clipRect = new RectangleGeometry(new Rect(bounds.X, bounds.Y - 10, clipWidth, bounds.Height + 20));
+            // 描边向外延伸 StrokeThickness/2，裁剪区域左右两侧都需扩展
+            var halfStroke = StrokeThickness / 2;
+            var clipRect = new RectangleGeometry(new Rect(
+                bounds.X - halfStroke, bounds.Y - 10, 
+                clipWidth + halfStroke * 2, bounds.Height + 20));
             dc.PushClip(clipRect);
 
             // 已唱部分描边（白色）

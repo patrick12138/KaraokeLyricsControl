@@ -2,6 +2,16 @@
 
 ## 变更记录 (Changelog)
 
+### 2025-12-30 17:40:00
+- **v1.1.0 正式版发布**
+- 新增时间控制系统：`GlobalDelayMs`（全局延迟）+ `LyricsOffset`（实时微调）
+- 新增渐变高亮效果：`UseGradientHighlight`、`HighlightGradientStartColor`、`HighlightGradientEndColor`
+- 新增指示灯智能配置：`IndicatorDurationMs`（倒计时时长）、`IndicatorGapThresholdMs`（间隔阈值）
+- 新增智能角色识别系统：自动识别男/女/合唱，动态分配歌手颜色
+- 新增前奏检测逻辑：歌词在指示灯倒计时范围内才显示
+- 优化 KaraokeTextBlock 渲染：阴影效果、描边变色支持
+- 完善使用文档和 API 快速参考
+
 ### 2025-12-29 14:52:00
 - 完善项目文档，添加 KSC 格式支持说明
 - 更新 Services 模块文档，详细描述 KscParser 功能
@@ -17,14 +27,29 @@
 
 ## 项目愿景
 
-KaraokeLyricsControl 是一个基于 WPF 的卡拉OK歌词显示控件，支持：
+KaraokeLyricsControl 是一个基于 WPF 的专业级卡拉OK歌词显示控件，支持：
+
+### 核心功能
 - **多格式解析**：支持 KRC（酷狗加密）和 KSC（酷我/派对）两种歌词格式
-- **KRC 解密**：自动解密酷狗 KRC 加密歌词文件
+- **KRC 自动解密**：自动识别并解密酷狗 KRC 加密歌词文件
 - **逐字高亮**：精确到毫秒级的歌词逐字变色动画
-- **双行交替显示**：类似专业 KTV 系统的双行轮换效果
-- **角色区分**：支持男声/女声/对唱等角色的差异化显示
-- **内外部同步**：既可使用内置 MediaPlayer，也可对接外部播放器
-- **歌词时间偏移**：支持实时调整歌词同步偏移量
+
+### 显示特性
+- **双行交替显示**：类似专业 KTV 系统的双行轮换效果（靠左/靠右布局）
+- **渐变高亮效果**：支持从白色到高亮色的水平渐变
+- **阴影与描边**：可配置文字阴影和描边效果
+- **指示灯倒计时**：开唱前的蓝色圆点倒计时提示（4-3-2-1）
+
+### 角色与颜色
+- **智能角色识别**：自动识别男声/女声/合唱（固定关键词匹配）
+- **动态颜色分配**：为歌手名字自动分配不同颜色（8色颜色池）
+- **手动覆盖**：支持通过 Roles 字典自定义任意角色颜色
+
+### 同步与控制
+- **内外部同步**：既可使用内置 MediaPlayer，也可对接外部视频播放器
+- **全局延迟**：`GlobalDelayMs` 处理视频片头延迟
+- **实时微调**：`LyricsOffset` 实时调整歌词同步偏移量
+- **前奏检测**：歌词在指示灯范围内才显示，避免前奏期间干扰
 
 **技术栈**：
 - .NET 6 (Windows) + WPF
@@ -93,6 +118,7 @@ graph TD
 | **Services** | `./Services/` | 业务逻辑与解析服务 | [CLAUDE.md](./Services/CLAUDE.md) |
 | **Controls** | `./Controls/` | WPF 自定义控件 | [CLAUDE.md](./Controls/CLAUDE.md) |
 | **Themes** | `./Themes/` | 控件默认样式 | [CLAUDE.md](./Themes/CLAUDE.md) |
+| **docs** | `./docs/` | 用户文档 | [使用文档.md](./docs/使用文档.md), [API快速参考.md](./docs/API快速参考.md) |
 
 ---
 
@@ -218,18 +244,57 @@ externalPlayer.PositionChanged += (pos) => lyricsControl.Position = pos;
 ### Q4: 如何自定义角色颜色？
 **A**: 在加载歌词后，修改 `Roles` 字典：
 ```csharp
-lyricsControl.LoadKrcFile("song.krc");
-lyricsControl.Roles["M"] = new LyricRole
+lyricsControl.LoadLyricsFile("song.ksc");
+lyricsControl.Roles["周杰伦"] = new LyricRole
 {
-    Id = "M",
-    NormalColor = Colors.LightBlue,
-    HighlightColor = Colors.Gold
+    Id = "周杰伦",
+    DisplayName = "周杰伦",
+    NormalColor = Colors.White,
+    HighlightColor = Colors.Gold,
+    StrokeColor = Colors.Black
 };
 ```
+
+### Q5: 如何处理视频片头延迟？
+**A**: 使用 `GlobalDelayMs` 在加载歌词前设置全局延迟：
+```csharp
+lyricsControl.GlobalDelayMs = 5000;  // 延迟5秒
+lyricsControl.LoadLyricsFile("song.ksc");
+```
+
+### Q6: 歌词与音频不同步怎么办？
+**A**: 使用 `LyricsOffset` 实时微调：
+```csharp
+// 歌词比音频快200ms（提前显示）
+lyricsControl.LyricsOffset = -200;
+
+// 歌词比音频慢200ms（延后显示）
+lyricsControl.LyricsOffset = 200;
+```
+
+### Q7: 指示灯倒计时不显示？
+**A**: 检查以下几点：
+1. 确保当前时间在 `IndicatorDurationMs` 范围内（默认4秒）
+2. 检查 `IndicatorGapThresholdMs` 设置，间隔不足可能导致不显示
+3. 确认控件模板包含 `PART_Indicator1` 和 `PART_Indicator2`
+
+### Q8: 如何让指示灯始终显示？
+**A**: 将 `IndicatorGapThresholdMs` 设置为 0：
+```csharp
+lyricsControl.IndicatorGapThresholdMs = 0;  // 禁用间隔检测
+```
+
+### Q9: 角色颜色是如何分配的？
+**A**: 智能角色识别系统按以下优先级分配：
+1. **用户手动配置**：通过 `Roles` 字典覆盖
+2. **固定关键词匹配**：`男`/`女`/`合` 等关键词自动映射到预设颜色
+3. **动态分配**：歌手名字（如「周杰伦」）从8色颜色池中轮换分配
 
 ---
 
 ## 相关链接
 
+- [使用文档](./docs/使用文档.md) - 完整使用指南
+- [API 快速参考](./docs/API快速参考.md) - 简洁版 API 速查表
 - [KRC 格式规范](https://github.com/zh-h/krc-parser)（第三方参考）
 - [WPF 自定义控件开发指南](https://learn.microsoft.com/zh-cn/dotnet/desktop/wpf/controls/)
