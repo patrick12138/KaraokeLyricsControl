@@ -89,7 +89,20 @@ LyricsControl.SyncMode = SyncMode.Internal;
 LyricsControl.SyncMode = SyncMode.External;
 LyricsControl.Position = (int)VideoPlayer.Position.TotalMilliseconds;
 ```
+// 1. 设置为外部模式
+LyricsControl.SyncMode = SyncMode.External;
 
+// 2. 加载歌词
+LyricsControl.LoadLyricsFile("song.ksc");
+
+// 3. 外部播放器在定时器/回调中更新 Position
+externalVideoPlayer.PositionChanged += (sender, position) =>
+{
+    LyricsControl.Position = (int)position.TotalMilliseconds;
+};
+
+// 4. 调用 Play() 启动控件内部的刷新定时器
+LyricsControl.Play();
 ---
 
 ## 状态属性（只读）

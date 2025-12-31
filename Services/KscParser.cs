@@ -35,7 +35,7 @@ public static class KscParser
     /// </summary>
     private static readonly HashSet<string> RoleKeywords = new()
     {
-        "男", "女", "合", "男声", "女声", "合唱", "男1", "男2", "女1", "女2"
+        "男", "女", "合", "男声", "女声", "合唱", "男1", "男2", "女1", "女2", "男士", "女士"
     };
 
     /// <summary>

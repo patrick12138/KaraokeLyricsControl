@@ -298,3 +298,71 @@ lyricsControl.IndicatorGapThresholdMs = 0;  // 禁用间隔检测
 - [API 快速参考](./docs/API快速参考.md) - 简洁版 API 速查表
 - [KRC 格式规范](https://github.com/zh-h/krc-parser)（第三方参考）
 - [WPF 自定义控件开发指南](https://learn.microsoft.com/zh-cn/dotnet/desktop/wpf/controls/)
+
+## 项目架构记录
+
+### KaraokeLyricsControl - 卡拉OK歌词控件
+
+**位置**：`C:\Users\Patrick\source\Workspaces\KaraokeLyricsControl`
+
+**技术栈**：.NET 6 (Windows) + WPF + C# 10
+
+#### 目录结构与文件职责
+
+```
+KaraokeLyricsControl/
+├── App.xaml / App.xaml.cs              # WPF 应用入口
+├── MainWindow.xaml / .xaml.cs          # 演示窗口（播放控制、进度条）
+├── KaraokeLyricsControl.csproj         # 项目配置（依赖 SharpZipLib）
+│
+├── Controls/                           # 控件层
+│   ├── KaraokeLyricsControl.cs         # 主控件：播放同步、双行交替、角色识别
+│   └── KaraokeTextBlock.cs             # 文字渲染：逐字变色、描边、阴影
+│
+├── Models/                             # 数据模型
+│   ├── KrcMetadata.cs                  # 歌词元数据（歌手、标题、时长）
+│   ├── LyricLine.cs                    # 歌词行（时间范围、逐字列表、角色）
+│   ├── LyricWord.cs                    # 逐字单元（偏移、时长、绝对时间）
+│   └── LyricRole.cs                    # 角色配置（颜色方案、智能识别）
+│
+├── Services/                           # 服务层
+│   ├── KrcDecryptor.cs                 # KRC 解密（XOR + zlib 解压）
+│   ├── KrcParser.cs                    # KRC 解析（酷狗格式）
+│   └── KscParser.cs                    # KSC 解析（酷我/派对格式）
+│
+├── Themes/
+│   └── Generic.xaml                    # 控件默认样式（双行布局、指示灯）
+│
+└── docs/                               # 用户文档
+    ├── 使用文档.md
+    └── API快速参考.md
+```
+
+#### 核心数据流
+
+```
+KRC/KSC 文件 → 解密/解析 (Services) → 数据模型 (Models) → UI 渲染 (Controls)
+```
+
+#### 外部播放器对接方式
+
+```csharp
+// 1. 设置外部同步模式
+lyricsControl.SyncMode = SyncMode.External;
+
+// 2. 加载歌词
+lyricsControl.LoadLyricsFile("song.ksc");
+
+// 3. 外部播放器更新 Position 属性即可驱动歌词显示
+externalPlayer.PositionChanged += (pos) => lyricsControl.Position = (int)pos.TotalMilliseconds;
+```
+
+#### 关键属性
+
+| 属性 | 类型 | 用途 |
+|------|------|------|
+| `Position` | int | 当前位置（毫秒），外部控制入口 |
+| `SyncMode` | enum | Internal（内置播放）/ External（外部控制）|
+| `GlobalDelayMs` | int | 全局延迟（处理视频片头）|
+| `LyricsOffset` | int | 实时偏移（微调同步）|
+| `Roles` | Dictionary | 角色颜色配置 |
