@@ -141,6 +141,39 @@ LyricsControl.Roles["周杰伦"] = new LyricRole
 
 ---
 
+## 主题配色
+
+```csharp
+// 查看所有可用主题
+var themes = KaraokeLyricsControl.GetAvailableThemes();
+// - ClassicKtvTheme    经典 KTV（默认）
+// - NeonCyberTheme     霓虹赛博
+// - VintageTheme       复古怀旧
+// - NatureFreshTheme   清新自然
+// - MetalRockTheme     金属摇滚
+// - CandyDreamTheme    梦幻糖果
+
+// 切换主题
+LyricsControl.ApplyTheme(LyricRole.NeonCyberTheme);
+
+// 获取当前主题
+var current = LyricsControl.CurrentTheme;
+
+// 主题切换事件
+LyricsControl.ThemeChanged += (s, theme) => { /* 主题已切换 */ };
+```
+
+| 主题 | 男声 | 女声 | 合唱 |
+|------|------|------|------|
+| 经典 KTV | 宝蓝 `#1B19BA` | 粉红 `#F48FB1` | 橙黄 `#FFB74D` |
+| 霓虹赛博 | 电光蓝 `#00D4FF` | 霓虹粉 `#FF0080` | 电紫 `#BF00FF` |
+| 复古怀旧 | 牛仔蓝 `#5D8AA8` | 老玫瑰 `#E89DB3` | 驼色 `#D4A574` |
+| 清新自然 | 薄荷绿 `#26A69A` | 桃粉 `#EC817C` | 向日葵 `#FFCA28` |
+| 金属摇滚 | 钢铁灰 `#B0BEC5` | 血红 `#E53935` | 金色 `#FFD700` |
+| 梦幻糖果 | 天蓝 `#7DCFFF` | 樱花粉 `#FF8AD8` | 奶油黄 `#FFE082` |
+
+---
+
 ## XAML 示例
 
 ```xml

@@ -303,6 +303,7 @@ public class KaraokeLyricsControl : Control
     public event EventHandler<int>? PositionChanged;
     public event EventHandler<LyricLine>? LineChanged;
     public event EventHandler? PlaybackEnded;
+    public event EventHandler<LyricRole.ColorTheme>? ThemeChanged;
 
     #endregion
 
@@ -529,6 +530,41 @@ public class KaraokeLyricsControl : Control
     {
         Seek(Math.Max(0, Position - ms));
     }
+
+    /// <summary>
+    /// 应用主题配色方案
+    /// </summary>
+    /// <param name="theme">主题配色（传 null 使用当前主题）</param>
+    public void ApplyTheme(LyricRole.ColorTheme? theme = null)
+    {
+        var targetTheme = theme ?? LyricRole.CurrentTheme;
+
+        // 更新全局当前主题
+        LyricRole.CurrentTheme = targetTheme;
+
+        // 清除动态角色缓存，以便使用新主题的颜色池
+        ResetDynamicRoles();
+
+        // 触发重新渲染
+        UpdateDisplay();
+
+        // 触发主题变更事件
+        ThemeChanged?.Invoke(this, targetTheme);
+    }
+
+    /// <summary>
+    /// 获取所有可用主题
+    /// </summary>
+    /// <returns>主题列表</returns>
+    public static LyricRole.ColorTheme[] GetAvailableThemes()
+    {
+        return LyricRole.AvailableThemes;
+    }
+
+    /// <summary>
+    /// 获取当前主题
+    /// </summary>
+    public LyricRole.ColorTheme CurrentTheme => LyricRole.CurrentTheme;
 
     #endregion
 
@@ -820,9 +856,12 @@ public class KaraokeLyricsControl : Control
     /// <summary>
     /// 智能获取角色配置
     /// 优先级：用户手动配置 > 固定关键词匹配 > 动态分配
+    /// 使用当前主题的颜色
     /// </summary>
     private LyricRole GetRole(string? roleId)
     {
+        var theme = LyricRole.CurrentTheme;
+
         // 空角色ID：使用控件默认颜色
         if (string.IsNullOrEmpty(roleId))
         {
@@ -849,12 +888,45 @@ public class KaraokeLyricsControl : Control
         // 智能识别角色类型
         var roleType = LyricRole.IdentifyRoleType(roleId);
 
+        // 根据角色类型和当前主题创建角色
         LyricRole result = roleType switch
         {
-            RoleType.Male => LyricRole.Male,
-            RoleType.Female => LyricRole.Female,
-            RoleType.Duet => LyricRole.Duet,
-            RoleType.Dynamic => LyricRole.CreateDynamic(cleanId, _dynamicColorIndex++),
+            RoleType.Male => new LyricRole
+            {
+                Id = "M",
+                DisplayName = "男声",
+                Type = RoleType.Male,
+                NormalColor = Colors.White,
+                HighlightColor = theme.MaleHighlight,
+                StrokeColor = Colors.Black
+            },
+            RoleType.Female => new LyricRole
+            {
+                Id = "F",
+                DisplayName = "女声",
+                Type = RoleType.Female,
+                NormalColor = Colors.White,
+                HighlightColor = theme.FemaleHighlight,
+                StrokeColor = Colors.Black
+            },
+            RoleType.Duet => new LyricRole
+            {
+                Id = "D",
+                DisplayName = "合唱",
+                Type = RoleType.Duet,
+                NormalColor = Colors.White,
+                HighlightColor = theme.DuetHighlight,
+                StrokeColor = Colors.Black
+            },
+            RoleType.Dynamic => new LyricRole
+            {
+                Id = cleanId,
+                DisplayName = cleanId,
+                Type = RoleType.Dynamic,
+                NormalColor = Colors.White,
+                HighlightColor = theme.DynamicPool[_dynamicColorIndex++ % theme.DynamicPool.Length],
+                StrokeColor = Colors.Black
+            },
             _ => new LyricRole
             {
                 Type = RoleType.Default,

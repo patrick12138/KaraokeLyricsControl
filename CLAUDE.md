@@ -2,7 +2,15 @@
 
 ## 变更记录 (Changelog)
 
-### 2025-12-30 17:40:00
+### 2025-12-31 - v1.2.0
+- 新增 **6 套主题配色方案**：经典 KTV、霓虹赛博、复古怀旧、清新自然、金属摇滚、梦幻糖果
+- 新增 `ApplyTheme()` 方法一键切换主题
+- 新增 `ThemeChanged` 事件监听主题切换
+- 新增 `CurrentTheme` 属性获取当前主题
+- 角色颜色自动跟随当前主题配色
+- 更新使用文档和 API 快速参考
+
+### 2025-12-30 17:40:00 - v1.1.0
 - **v1.1.0 正式版发布**
 - 新增时间控制系统：`GlobalDelayMs`（全局延迟）+ `LyricsOffset`（实时微调）
 - 新增渐变高亮效果：`UseGradientHighlight`、`HighlightGradientStartColor`、`HighlightGradientEndColor`
@@ -44,6 +52,7 @@ KaraokeLyricsControl 是一个基于 WPF 的专业级卡拉OK歌词显示控件�
 - **智能角色识别**：自动识别男声/女声/合唱（固定关键词匹配）
 - **动态颜色分配**：为歌手名字自动分配不同颜色（8色颜色池）
 - **手动覆盖**：支持通过 Roles 字典自定义任意角色颜色
+- **主题配色方案**：6 套预设主题（经典 KTV、霓虹赛博、复古怀旧、清新自然、金属摇滚、梦幻糖果）
 
 ### 同步与控制
 - **内外部同步**：既可使用内置 MediaPlayer，也可对接外部视频播放器
@@ -289,6 +298,21 @@ lyricsControl.IndicatorGapThresholdMs = 0;  // 禁用间隔检测
 1. **用户手动配置**：通过 `Roles` 字典覆盖
 2. **固定关键词匹配**：`男`/`女`/`合` 等关键词自动映射到预设颜色
 3. **动态分配**：歌手名字（如「周杰伦」）从8色颜色池中轮换分配
+
+### Q10: 如何切换主题配色？
+**A**: 使用 `ApplyTheme()` 方法：
+```csharp
+// 切换到霓虹赛博主题
+lyricsControl.ApplyTheme(LyricRole.NeonCyberTheme);
+
+// 可用主题：
+// - ClassicKtvTheme    经典 KTV（默认）
+// - NeonCyberTheme     霓虹赛博
+// - VintageTheme       复古怀旧
+// - NatureFreshTheme   清新自然
+// - MetalRockTheme     金属摇滚
+// - CandyDreamTheme    梦幻糖果
+```
 
 ---
 
