@@ -23,9 +23,20 @@ public static class KscParser
     private static readonly Regex WordRegex = new(@"\[([^\]]+)\]", RegexOptions.Compiled);
 
     /// <summary>
-    /// 语言前缀：[中] [英] [粤] 等
+    /// 语言标识白名单（跳过但不识别为角色）
     /// </summary>
-    private static readonly HashSet<string> LanguagePrefixes = new() { "中", "英", "粤", "日", "韩", "法" };
+    private static readonly HashSet<string> LanguagePrefixes = new()
+    {
+        "中", "英", "粤", "日", "韩", "法", "西", "德", "俄", "泰", "越", "印", "意", "葡"
+    };
+
+    /// <summary>
+    /// 预设角色关键词（无需冒号也能识别为角色）
+    /// </summary>
+    private static readonly HashSet<string> RoleKeywords = new()
+    {
+        "男", "女", "合", "男声", "女声", "合唱", "男1", "男2", "女1", "女2"
+    };
 
     /// <summary>
     /// 解析 KSC 文件
@@ -51,7 +62,7 @@ public static class KscParser
             metadata.Offset = int.Parse(offsetMatch.Groups[1].Value);
         }
 
-        // // 固定延迟：所有歌词时间加 5 秒（5000ms）
+        // 固定延迟：所有歌词时间加 5 秒（5000ms）
         // const int FIXED_DELAY_MS = 5000;
         // metadata.Offset += FIXED_DELAY_MS;
 
@@ -101,23 +112,27 @@ public static class KscParser
         var fullText = new System.Text.StringBuilder();
         double currentOffset = 0;  // 使用 double 以保持精度
         int wordIndex = 0;
-        string? language = null;
+        string? role = null;  // 角色名（如果识别到）
 
         foreach (Match wordMatch in wordMatches)
         {
             var text = wordMatch.Groups[1].Value;
 
-            // 检查是否是语言/角色标识
-            if (wordIndex == 0 && IsRolePrefix(text))
+            // 检查第一个方括号是否是前缀（语言/角色标识）
+            if (wordIndex == 0)
             {
-                language = text;
-                // 跳过角色标识，消耗第一个 duration (通常是 0)
-                if (wordIndex < rawDurations.Length)
+                var (isPrefix, roleName) = CheckFirstBracket(text);
+                if (isPrefix)
                 {
-                    currentOffset += rawDurations[wordIndex] * scaleFactor;
+                    role = roleName;  // 可能是角色名，也可能是 null（语言标识）
+                    // 跳过前缀，消耗第一个 duration (通常是 0)
+                    if (wordIndex < rawDurations.Length)
+                    {
+                        currentOffset += rawDurations[wordIndex] * scaleFactor;
+                    }
+                    wordIndex++;
+                    continue;
                 }
-                wordIndex++;
-                continue;
             }
 
             // 获取原始持续时间并缩放
@@ -148,24 +163,52 @@ public static class KscParser
             Words = words,
             FullText = fullText.ToString(),
             RawText = wordsStr,
-            Role = language // 用语言作为"角色"以便区分颜色
+            Role = role  // 角色名（如果识别到）；语言标识则为 null
         };
     }
 
     /// <summary>
-    /// 检查是否是角色/语言前缀
+    /// 检查第一个方括号内容的类型
     /// </summary>
-    private static bool IsRolePrefix(string text)
+    /// <param name="text">方括号内的文本</param>
+    /// <returns>(IsPrefix, RoleName) - IsPrefix 表示是否跳过这个方括号，RoleName 为角色名（如果识别到角色）</returns>
+    /// <remarks>
+    /// 识别优先级：
+    /// 1. 有冒号 [xxx:] 或 [xxx：] → 明确是角色，去掉冒号作为角色名
+    /// 2. 预设角色关键词 [男]/[女]/[合] → 角色
+    /// 3. 语言白名单 [中]/[英]/[日] → 语言标识，不是角色
+    /// 4. 多字内容 [周杰伦]/[MC小明] → 角色（动态分配）
+    /// 5. 单字且不在任何列表 → 当作歌词内容
+    /// </remarks>
+    private static (bool IsPrefix, string? RoleName) CheckFirstBracket(string text)
     {
-        // 单字语言标识
+        // 1. 有冒号 → 明确是角色
+        if (text.EndsWith(":") || text.EndsWith("："))
+        {
+            var roleName = text.TrimEnd(':', '：');
+            return (true, roleName);
+        }
+
+        // 2. 预设角色关键词 → 角色
+        if (RoleKeywords.Contains(text))
+        {
+            return (true, text);
+        }
+
+        // 3. 语言白名单 → 不是角色，但需要跳过
         if (LanguagePrefixes.Contains(text))
-            return true;
+        {
+            return (true, null);
+        }
 
-        // 角色标识，如 "男：" "女：" 等
-        if (text.EndsWith("：") || text.EndsWith(":"))
-            return true;
+        // 4. 多字内容 → 当作角色（动态分配）
+        if (text.Length > 1)
+        {
+            return (true, text);
+        }
 
-        return false;
+        // 5. 单字且不在任何列表 → 当作歌词内容
+        return (false, null);
     }
 
     /// <summary>
