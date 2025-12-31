@@ -9,7 +9,7 @@ namespace KaraokeLyricsControl.Controls;
 /// </summary>
 public class KaraokeTextBlock : FrameworkElement
 {
-    #region Dependency Properties
+    #region 依赖属性
 
     /// <summary>文本内容</summary>
     public static readonly DependencyProperty TextProperty =
@@ -86,7 +86,7 @@ public class KaraokeTextBlock : FrameworkElement
 
     #endregion
 
-    #region Properties
+    #region 属性
 
     public string Text
     {
@@ -183,7 +183,7 @@ public class KaraokeTextBlock : FrameworkElement
 
     #endregion
 
-    #region Cached Geometry
+    #region 几何缓存
 
     private Geometry? _cachedGeometry;
     private string _cachedText = string.Empty;

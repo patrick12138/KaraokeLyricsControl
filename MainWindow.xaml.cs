@@ -31,7 +31,7 @@ public partial class MainWindow : Window
         LyricsControl.LineChanged += LyricsControl_LineChanged;
     }
 
-    #region Timer
+    #region 定时器
 
     private void PositionTimer_Tick(object? sender, EventArgs e)
     {
@@ -55,7 +55,7 @@ public partial class MainWindow : Window
 
     #endregion
 
-    #region Event Handlers
+    #region 事件处理
 
     private void LyricsControl_LineChanged(object? sender, Models.LyricLine line)
     {
@@ -86,7 +86,7 @@ public partial class MainWindow : Window
 
     #endregion
 
-    #region Button Clicks
+    #region 按钮点击
 
     private void LoadLyrics_Click(object sender, RoutedEventArgs e)
     {
@@ -231,7 +231,7 @@ public partial class MainWindow : Window
 
     #endregion
 
-    #region Progress Slider
+    #region 进度条
 
     private void ProgressSlider_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
@@ -248,7 +248,7 @@ public partial class MainWindow : Window
 
     #endregion
 
-    #region Helpers
+    #region 辅助方法
 
     private static string FormatTime(int milliseconds)
     {

@@ -32,7 +32,7 @@ public class KaraokeLyricsControl : Control
     private const string PART_Indicator1 = "PART_Indicator1";
     private const string PART_Indicator2 = "PART_Indicator2";
 
-    #region Template Parts
+    #region 模板部件
 
     private KaraokeTextBlock? _line1;
     private KaraokeTextBlock? _line2;
@@ -41,7 +41,7 @@ public class KaraokeLyricsControl : Control
 
     #endregion
 
-    #region Private Fields
+    #region 私有字段
 
     private readonly MediaPlayer _mediaPlayer = new();
     private readonly DispatcherTimer _timer;
@@ -56,7 +56,7 @@ public class KaraokeLyricsControl : Control
 
     #endregion
 
-    #region Dependency Properties
+    #region 依赖属性
 
     /// <summary>当前位置（毫秒）</summary>
     public static readonly DependencyProperty PositionProperty =
@@ -145,7 +145,7 @@ public class KaraokeLyricsControl : Control
 
     #endregion
 
-    #region Properties
+    #region 属性
 
     public int Position
     {
@@ -298,7 +298,7 @@ public class KaraokeLyricsControl : Control
 
     #endregion
 
-    #region Events
+    #region 事件
 
     public event EventHandler<int>? PositionChanged;
     public event EventHandler<LyricLine>? LineChanged;
@@ -306,7 +306,7 @@ public class KaraokeLyricsControl : Control
 
     #endregion
 
-    #region Constructor
+    #region 构造函数
 
     static KaraokeLyricsControl()
     {
@@ -332,7 +332,7 @@ public class KaraokeLyricsControl : Control
 
     #endregion
 
-    #region Template
+    #region 模板
 
     public override void OnApplyTemplate()
     {
@@ -348,7 +348,7 @@ public class KaraokeLyricsControl : Control
 
     #endregion
 
-    #region Public Methods
+    #region 公共方法
 
     /// <summary>
     /// 加载歌词文件（自动检测格式：KRC/KSC）
@@ -532,7 +532,7 @@ public class KaraokeLyricsControl : Control
 
     #endregion
 
-    #region Private Methods
+    #region 私有方法
 
     private static void OnPositionChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
