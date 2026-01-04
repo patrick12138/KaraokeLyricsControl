@@ -95,6 +95,12 @@ public class KaraokeTextBlock : FrameworkElement
         DependencyProperty.Register(nameof(ShadowBlurRadius), typeof(double), typeof(KaraokeTextBlock),
             new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    /// <summary>字间距（像素）</summary>
+    public static readonly DependencyProperty LetterSpacingProperty =
+        DependencyProperty.Register(nameof(LetterSpacing), typeof(double), typeof(KaraokeTextBlock),
+            new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.AffectsMeasure,
+                OnTextChanged));
+
     #endregion
 
     #region 属性
@@ -192,6 +198,16 @@ public class KaraokeTextBlock : FrameworkElement
         set => SetValue(ShadowBlurRadiusProperty, value);
     }
 
+    /// <summary>
+    /// 字间距（像素）
+    /// 设置歌词文字之间的额外间距，默认为0
+    /// </summary>
+    public double LetterSpacing
+    {
+        get => (double)GetValue(LetterSpacingProperty);
+        set => SetValue(LetterSpacingProperty, value);
+    }
+
     #endregion
 
     #region 几何缓存
@@ -200,6 +216,7 @@ public class KaraokeTextBlock : FrameworkElement
     private string _cachedText = string.Empty;
     private double _cachedFontSize;
     private FontFamily? _cachedFontFamily;
+    private double _cachedLetterSpacing;
     private Size _cachedSize;
 
     #endregion
@@ -229,6 +246,7 @@ public class KaraokeTextBlock : FrameworkElement
         var text = Text ?? string.Empty;
         var fontSize = FontSize;
         var fontFamily = FontFamily;
+        var letterSpacing = LetterSpacing;
         
         if (string.IsNullOrEmpty(text))
         {
@@ -251,23 +269,64 @@ public class KaraokeTextBlock : FrameworkElement
                 // 忽略异常，使用默认 DPI
             }
             
-            var formattedText = new FormattedText(
-                text,
-                CultureInfo.CurrentCulture,
-                FlowDirection.LeftToRight,
-                new Typeface(fontFamily, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal),
-                fontSize,
-                Brushes.Black,
-                pixelsPerDip);
+            // 如果没有字间距，使用原来的简单方式
+            if (Math.Abs(letterSpacing) < 0.01)
+            {
+                var formattedText = new FormattedText(
+                    text,
+                    CultureInfo.CurrentCulture,
+                    FlowDirection.LeftToRight,
+                    new Typeface(fontFamily, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal),
+                    fontSize,
+                    Brushes.Black,
+                    pixelsPerDip);
 
-            _cachedGeometry = formattedText.BuildGeometry(new Point(0, 0));
-            _cachedGeometry.Freeze();
-            _cachedSize = new Size(formattedText.Width, formattedText.Height);
+                _cachedGeometry = formattedText.BuildGeometry(new Point(0, 0));
+                _cachedGeometry.Freeze();
+                _cachedSize = new Size(formattedText.Width, formattedText.Height);
+            }
+            else
+            {
+                // 有字间距，逐字构建几何并应用偏移
+                var geometryGroup = new GeometryGroup();
+                double currentX = 0;
+                double maxHeight = 0;
+                var typeface = new Typeface(fontFamily, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+                
+                foreach (char c in text)
+                {
+                    var charText = new FormattedText(
+                        c.ToString(),
+                        CultureInfo.CurrentCulture,
+                        FlowDirection.LeftToRight,
+                        typeface,
+                        fontSize,
+                        Brushes.Black,
+                        pixelsPerDip);
+                    
+                    var charGeometry = charText.BuildGeometry(new Point(currentX, 0));
+                    if (!charGeometry.IsEmpty())
+                    {
+                        geometryGroup.Children.Add(charGeometry);
+                    }
+                    
+                    currentX += charText.Width + letterSpacing;
+                    maxHeight = Math.Max(maxHeight, charText.Height);
+                }
+                
+                // 减去最后一个字符后的额外间距
+                var totalWidth = currentX - letterSpacing;
+                
+                _cachedGeometry = geometryGroup;
+                _cachedGeometry.Freeze();
+                _cachedSize = new Size(totalWidth, maxHeight);
+            }
         }
 
         _cachedText = text;
         _cachedFontSize = fontSize;
         _cachedFontFamily = fontFamily;
+        _cachedLetterSpacing = letterSpacing;
     }
 
     protected override Size MeasureOverride(Size availableSize)
@@ -410,11 +469,13 @@ public class KaraokeTextBlock : FrameworkElement
         var text = Text ?? string.Empty;
         var fontSize = FontSize;
         var fontFamily = FontFamily;
+        var letterSpacing = LetterSpacing;
 
         // 检查缓存是否有效
         if (_cachedGeometry != null &&
             _cachedText == text &&
             Math.Abs(_cachedFontSize - fontSize) < 0.01 &&
+            Math.Abs(_cachedLetterSpacing - letterSpacing) < 0.01 &&
             _cachedFontFamily == fontFamily)
         {
             return;
