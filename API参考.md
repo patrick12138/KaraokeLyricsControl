@@ -36,6 +36,7 @@ LyricsControl.LoadAudio("song.mp3");       // 加载音频（Internal模式）
 LyricsControl.LyricsFontSize = 52;                           // 字体大小
 LyricsControl.LyricsFontFamily = new FontFamily("微软雅黑"); // 字体
 LyricsControl.LyricsStrokeThickness = 3;                     // 描边粗细
+LyricsControl.LyricsLetterSpacing = 2;                       // 字间距（像素）
 
 // 颜色
 LyricsControl.NormalColor = Colors.White;                    // 未唱颜色
@@ -65,6 +66,22 @@ LyricsControl.LyricsOffset = 200;          // 歌词延后200ms
 LyricsControl.IndicatorDurationMs = 4000;      // 倒计时时长（4秒）
 LyricsControl.IndicatorGapThresholdMs = 5000;  // 停顿超过5秒才显示指示灯
 LyricsControl.IndicatorGapThresholdMs = 0;     // 始终显示指示灯
+```
+
+---
+
+## 歌词自动隐藏
+
+```csharp
+// 中间间隔（间奏）和结尾自动隐藏歌词
+LyricsControl.IdleGapThresholdMs = 5000;  // 默认值：间隔超过5秒时隐藏歌词
+LyricsControl.IdleGapThresholdMs = 0;     // 禁用：歌词始终可见
+
+// 工作原理：
+// 1. 歌曲结束后，延迟 IdleGapThresholdMs 后才隐藏歌词（给用户缓冲时间）
+// 2. 中间有长间隔（间奏）时，当前行唱完后隐藏歌词
+// 3. 快到下一行时（进入指示灯倒计时范围）自动重新显示歌词和指示灯
+// 4. 间奏后重新显示的歌词会有完整的指示灯倒计时
 ```
 
 ---
@@ -181,11 +198,14 @@ LyricsControl.ThemeChanged += (s, theme) => { /* 主题已切换 */ };
     x:Name="LyricsControl"
     LyricsFontSize="52"
     LyricsStrokeThickness="3"
+    LyricsLetterSpacing="2"
     NormalColor="White"
     HighlightColor="#1B19BA"
     StrokeColor="Black"
     GlobalDelayMs="5000"
     IndicatorDurationMs="4000"
+    IdleGapThresholdMs="5000"
     VerticalAlignment="Bottom"
     Margin="20"/>
 ```
+
