@@ -9,6 +9,17 @@ namespace KaraokeLyricsControl.Controls;
 /// </summary>
 public class KaraokeTextBlock : FrameworkElement
 {
+    #region 构造函数
+    
+    static KaraokeTextBlock()
+    {
+        // 默认启用边界裁剪，避免渲染内容超出控件范围造成残留
+        ClipToBoundsProperty.OverrideMetadata(typeof(KaraokeTextBlock), 
+            new FrameworkPropertyMetadata(true));
+    }
+    
+    #endregion
+    
     #region 依赖属性
 
     /// <summary>文本内容</summary>
@@ -203,9 +214,60 @@ public class KaraokeTextBlock : FrameworkElement
 
     private void InvalidateGeometryCache()
     {
-        _cachedGeometry = null;
+        // 直接重建几何，而不是设为 null
+        // 这样可以确保在渲染时几何始终有效，避免闪烁
+        RebuildGeometry();
         InvalidateMeasure();
         InvalidateVisual();
+    }
+    
+    /// <summary>
+    /// 强制重建几何缓存
+    /// </summary>
+    private void RebuildGeometry()
+    {
+        var text = Text ?? string.Empty;
+        var fontSize = FontSize;
+        var fontFamily = FontFamily;
+        
+        if (string.IsNullOrEmpty(text))
+        {
+            _cachedGeometry = null;
+            _cachedSize = Size.Empty;
+        }
+        else
+        {
+            // 安全获取 DPI，如果控件未附加到可视化树则使用默认值
+            double pixelsPerDip = 1.0;
+            try
+            {
+                if (PresentationSource.FromVisual(this) != null)
+                {
+                    pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+                }
+            }
+            catch
+            {
+                // 忽略异常，使用默认 DPI
+            }
+            
+            var formattedText = new FormattedText(
+                text,
+                CultureInfo.CurrentCulture,
+                FlowDirection.LeftToRight,
+                new Typeface(fontFamily, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal),
+                fontSize,
+                Brushes.Black,
+                pixelsPerDip);
+
+            _cachedGeometry = formattedText.BuildGeometry(new Point(0, 0));
+            _cachedGeometry.Freeze();
+            _cachedSize = new Size(formattedText.Width, formattedText.Height);
+        }
+
+        _cachedText = text;
+        _cachedFontSize = fontSize;
+        _cachedFontFamily = fontFamily;
     }
 
     protected override Size MeasureOverride(Size availableSize)
@@ -223,6 +285,8 @@ public class KaraokeTextBlock : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
+        base.OnRender(dc);
+
         if (string.IsNullOrEmpty(Text))
             return;
 
@@ -234,64 +298,93 @@ public class KaraokeTextBlock : FrameworkElement
         var totalWidth = bounds.Width;
         var clipWidth = totalWidth * Math.Clamp(Progress, 0, 1);
 
-        // 平移到考虑描边的位置
-        var offsetX = StrokeThickness - bounds.X;
-        var offsetY = StrokeThickness - bounds.Y;
-        dc.PushTransform(new TranslateTransform(offsetX, offsetY));
-
-        // 1. 绘制阴影层（如果启用）
-        if (EnableShadow)
+        // 使用 DrawingGroup 将所有绘制内容封装在一起
+        // 这样可以确保渲染边界正确，避免残留
+        var drawingGroup = new DrawingGroup();
+        using (var dgContext = drawingGroup.Open())
         {
-            DrawShadow(dc, bounds);
+            // 平移到考虑描边的位置
+            var offsetX = StrokeThickness - bounds.X;
+            var offsetY = StrokeThickness - bounds.Y;
+            
+            var transform = new TranslateTransform(offsetX, offsetY);
+            dgContext.PushTransform(transform);
+
+            // 1. 绘制阴影层（如果启用）
+            if (EnableShadow && _cachedGeometry != null && !_cachedGeometry.IsEmpty())
+            {
+                DrawShadowToContext(dgContext, bounds);
+            }
+
+            // 创建描边画笔
+            var normalStrokePen = new Pen(Stroke, StrokeThickness)
+            {
+                LineJoin = PenLineJoin.Round
+            };
+            normalStrokePen.Freeze();
+
+            var highlightStrokePen = new Pen(HighlightStroke, StrokeThickness)
+            {
+                LineJoin = PenLineJoin.Round
+            };
+            highlightStrokePen.Freeze();
+
+            // 2. 绘制未唱部分描边（黑色）- 完整绘制
+            dgContext.DrawGeometry(null, normalStrokePen, _cachedGeometry);
+
+            // 3. 绘制未唱部分填充（白色）- 完整绘制
+            dgContext.DrawGeometry(NormalFill, null, _cachedGeometry);
+
+            // 4. 绘制已唱部分（描边变白色 + 高亮填充）
+            if (clipWidth > 0)
+            {
+                // 描边向外延伸 StrokeThickness/2，裁剪区域左右两侧都需扩展
+                var halfStroke = StrokeThickness / 2;
+                var clipRect = new RectangleGeometry(new Rect(
+                    bounds.X - halfStroke, bounds.Y - 10, 
+                    clipWidth + halfStroke * 2, bounds.Height + 20));
+                dgContext.PushClip(clipRect);
+
+                // 已唱部分描边（白色）
+                dgContext.DrawGeometry(null, highlightStrokePen, _cachedGeometry);
+
+                // 已唱部分填充（高亮色）
+                dgContext.DrawGeometry(HighlightFill, null, _cachedGeometry);
+
+                dgContext.Pop(); // clipRect
+            }
+
+            dgContext.Pop(); // TranslateTransform
         }
 
-        // 创建描边画笔
-        var normalStrokePen = new Pen(Stroke, StrokeThickness)
-        {
-            LineJoin = PenLineJoin.Round
-        };
-        normalStrokePen.Freeze();
-
-        var highlightStrokePen = new Pen(HighlightStroke, StrokeThickness)
-        {
-            LineJoin = PenLineJoin.Round
-        };
-        highlightStrokePen.Freeze();
-
-        // 2. 绘制未唱部分描边（黑色）- 完整绘制
-        dc.DrawGeometry(null, normalStrokePen, _cachedGeometry);
-
-        // 3. 绘制未唱部分填充（白色）- 完整绘制
-        dc.DrawGeometry(NormalFill, null, _cachedGeometry);
-
-        // 4. 绘制已唱部分（描边变白色 + 高亮填充）
-        if (clipWidth > 0)
-        {
-            // 描边向外延伸 StrokeThickness/2，裁剪区域左右两侧都需扩展
-            var halfStroke = StrokeThickness / 2;
-            var clipRect = new RectangleGeometry(new Rect(
-                bounds.X - halfStroke, bounds.Y - 10, 
-                clipWidth + halfStroke * 2, bounds.Height + 20));
-            dc.PushClip(clipRect);
-
-            // 已唱部分描边（白色）
-            dc.DrawGeometry(null, highlightStrokePen, _cachedGeometry);
-
-            // 已唱部分填充（高亮色）
-            dc.DrawGeometry(HighlightFill, null, _cachedGeometry);
-
-            dc.Pop(); // clipRect
-        }
-
-        dc.Pop(); // TranslateTransform
+        // 冻结 DrawingGroup 以提高性能
+        drawingGroup.Freeze();
+        
+        // 绘制整个 DrawingGroup
+        dc.DrawDrawing(drawingGroup);
     }
-
+    
     /// <summary>
-    /// 绘制阴影效果（通过多层偏移绘制模拟模糊）
+    /// 将阴影绘制到指定的 DrawingContext（用于 DrawingGroup）
     /// </summary>
-    private void DrawShadow(DrawingContext dc, Rect bounds)
+    private void DrawShadowToContext(DrawingContext dc, Rect bounds)
     {
+        if (_cachedGeometry == null || _cachedGeometry.IsEmpty())
+            return;
+            
         var blurRadius = ShadowBlurRadius;
+        
+        // 如果模糊半径太小，简化为单层阴影绘制
+        if (blurRadius < 0.5)
+        {
+            var shadowBrush = new SolidColorBrush(ShadowColor);
+            shadowBrush.Freeze();
+            dc.PushTransform(new TranslateTransform(ShadowOffsetX, ShadowOffsetY));
+            dc.DrawGeometry(shadowBrush, null, _cachedGeometry);
+            dc.Pop();
+            return;
+        }
+        
         var layers = (int)Math.Max(1, blurRadius);
 
         for (int i = layers; i >= 0; i--)
@@ -302,17 +395,16 @@ public class KaraokeTextBlock : FrameworkElement
             var shadowBrush = new SolidColorBrush(layerColor);
             shadowBrush.Freeze();
 
-            // 计算偏移（外层偏移更大）
+            // 计算偏移（外层偏移更大），避免除零
             var layerOffset = 1.0 + (double)i / layers * blurRadius;
-            var offsetX = ShadowOffsetX * layerOffset / blurRadius;
-            var offsetY = ShadowOffsetY * layerOffset / blurRadius;
+            var offsetX = ShadowOffsetX * layerOffset / Math.Max(blurRadius, 0.1);
+            var offsetY = ShadowOffsetY * layerOffset / Math.Max(blurRadius, 0.1);
 
             dc.PushTransform(new TranslateTransform(offsetX, offsetY));
             dc.DrawGeometry(shadowBrush, null, _cachedGeometry);
             dc.Pop();
         }
     }
-
     private void EnsureGeometry()
     {
         var text = Text ?? string.Empty;
@@ -328,30 +420,7 @@ public class KaraokeTextBlock : FrameworkElement
             return;
         }
 
-        // 重新创建几何图形
-        if (string.IsNullOrEmpty(text))
-        {
-            _cachedGeometry = null;
-            _cachedSize = Size.Empty;
-        }
-        else
-        {
-            var formattedText = new FormattedText(
-                text,
-                CultureInfo.CurrentCulture,
-                FlowDirection.LeftToRight,
-                new Typeface(fontFamily, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal),
-                fontSize,
-                Brushes.Black,
-                VisualTreeHelper.GetDpi(this).PixelsPerDip);
-
-            _cachedGeometry = formattedText.BuildGeometry(new Point(0, 0));
-            _cachedGeometry.Freeze();
-            _cachedSize = new Size(formattedText.Width, formattedText.Height);
-        }
-
-        _cachedText = text;
-        _cachedFontSize = fontSize;
-        _cachedFontFamily = fontFamily;
+        // 缓存无效，重建几何
+        RebuildGeometry();
     }
 }

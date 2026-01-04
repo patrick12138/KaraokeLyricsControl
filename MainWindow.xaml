@@ -6,7 +6,7 @@
         xmlns:controls="clr-namespace:KaraokeLyricsControl.Controls"
         mc:Ignorable="d"
         Title="KTV 字幕控件演示" 
-        Height="720" Width="1280"
+        Height="825" Width="1538"
         Background="#1a1a2e"
         WindowStartupLocation="CenterScreen">
 

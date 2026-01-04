@@ -143,6 +143,11 @@ public class KaraokeLyricsControl : Control
         DependencyProperty.Register(nameof(IndicatorGapThresholdMs), typeof(int), typeof(KaraokeLyricsControl),
             new PropertyMetadata(5000));
 
+    /// <summary>下一句提前预览阈值（毫秒）：当第二行剩余时间少于此值时，提前在第一行显示下一句，默认2000ms</summary>
+    public static readonly DependencyProperty NextLinePreviewMsProperty =
+        DependencyProperty.Register(nameof(NextLinePreviewMs), typeof(int), typeof(KaraokeLyricsControl),
+            new PropertyMetadata(2000));
+
     #endregion
 
     #region 属性
@@ -281,6 +286,18 @@ public class KaraokeLyricsControl : Control
     {
         get => (int)GetValue(IndicatorGapThresholdMsProperty);
         set => SetValue(IndicatorGapThresholdMsProperty, value);
+    }
+
+    /// <summary>
+    /// 下一句提前预览阈值（毫秒）
+    /// 当第二行剩余时间少于此值时，提前在第一行显示下一对的第一行歌词
+    /// 默认 2000ms，即快唱完第二句的最后2秒时，上面开始显示下一句
+    /// 设置为 0 表示禁用此功能
+    /// </summary>
+    public int NextLinePreviewMs
+    {
+        get => (int)GetValue(NextLinePreviewMsProperty);
+        set => SetValue(NextLinePreviewMsProperty, value);
     }
 
     /// <summary>角色配置</summary>
@@ -645,24 +662,45 @@ public class KaraokeLyricsControl : Control
             _currentLineIndex = lineIndex;
         }
 
-        // 成对显示模式：
+        // 成对显示模式 + 提前预览：
         // - 每两行为一组，同时显示在第一行和第二行位置
         // - 第一行唱完后，第二行在原位置继续唱
-        // - 两行都唱完后，切换到下一组
+        // - 关键优化：当第二行剩余时间少于 NextLinePreviewMs 时，第一行提前显示下一句
         int pairIndex = _currentLineIndex >= 0 ? _currentLineIndex / 2 : 0;
         int positionInPair = _currentLineIndex >= 0 ? _currentLineIndex % 2 : 0;
 
         int line1Index = pairIndex * 2;      // 组内第一行（上方，靠左）
         int line2Index = pairIndex * 2 + 1;  // 组内第二行（下方，靠右）
+        int nextLine1Index = (pairIndex + 1) * 2;  // 下一对的第一行
 
         LyricLine? topLine = (line1Index >= 0 && line1Index < _lines.Count) ? _lines[line1Index] : null;
         LyricLine? bottomLine = (line2Index >= 0 && line2Index < _lines.Count) ? _lines[line2Index] : null;
+        LyricLine? nextTopLine = (nextLine1Index >= 0 && nextLine1Index < _lines.Count) ? _lines[nextLine1Index] : null;
+
+        // 判断是否应该提前预览下一句
+        // 条件1：正在唱第二行且剩余时间少于 NextLinePreviewMs
+        // 条件2：第二行已唱完但下一对还没开始（间奏期间继续显示预览）
+        bool shouldPreviewNext = false;
+        if (NextLinePreviewMs > 0 && positionInPair == 1 && bottomLine != null && nextTopLine != null)
+        {
+            int msRemainingLine2 = bottomLine.EndTimeMs - position;
+
+            // 条件1：还在唱第二行，剩余时间少于阈值
+            bool nearEnd = msRemainingLine2 > 0 && msRemainingLine2 <= NextLinePreviewMs;
+
+            // 条件2：第二行已唱完，但下一对还没开始（间奏期间继续预览）
+            bool inGap = msRemainingLine2 <= 0 && position < nextTopLine.StartTimeMs;
+
+            shouldPreviewNext = nearEnd || inGap;
+        }
 
         // 更新第一行（上方，靠左）
-        if (topLine != null)
+        LyricLine? displayTop = shouldPreviewNext ? nextTopLine : topLine;
+        
+        if (displayTop != null)
         {
-            var role = GetRole(topLine.Role);
-            _line1.Text = topLine.FullText;
+            var role = GetRole(displayTop.Role);
+            _line1.Text = displayTop.FullText;
             _line1.NormalFill = new SolidColorBrush(role.NormalColor);
             _line1.HighlightFill = CreateHighlightBrush(role.HighlightColor);
             _line1.Stroke = new SolidColorBrush(role.StrokeColor);
@@ -671,23 +709,32 @@ public class KaraokeLyricsControl : Control
             _line1.StrokeThickness = LyricsStrokeThickness;
 
             // 第一行进度
-            if (position < topLine.StartTimeMs)
+            if (position < displayTop.StartTimeMs)
             {
-                _line1.Progress = 0;  // 还没开始唱
+                _line1.Progress = 0;  // 还没开始唱（包括提前预览的情况）
             }
-            else if (position >= topLine.EndTimeMs)
+            else if (position >= displayTop.EndTimeMs)
             {
                 _line1.Progress = 1.0;  // 已经唱完
             }
             else
             {
-                _line1.Progress = CalculateProgress(topLine, position);  // 正在唱
+                _line1.Progress = CalculateProgress(displayTop, position);  // 正在唱
             }
 
-            // 指示灯：只有正在唱第一行且还没开始时显示
-            int msUntilStart = topLine.StartTimeMs - position;
-            bool shouldShowIndicator = (positionInPair == 0) && ShouldShowIndicator(line1Index);
-            UpdateIndicator(_indicator1, shouldShowIndicator ? msUntilStart : 0);
+            // 指示灯：只有当前正在唱第一行时才显示倒计时，预览时不显示指示灯
+            // 预览只是提前显示歌词文本，不需要倒计时提示
+            if (shouldPreviewNext)
+            {
+                // 预览状态：不显示指示灯
+                UpdateIndicator(_indicator1, 0);
+            }
+            else
+            {
+                int msUntilStart = displayTop.StartTimeMs - position;
+                bool shouldShowIndicator = (positionInPair == 0) && ShouldShowIndicator(line1Index);
+                UpdateIndicator(_indicator1, shouldShowIndicator && msUntilStart > 0 ? msUntilStart : 0);
+            }
         }
         else
         {
