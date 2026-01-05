@@ -908,6 +908,14 @@ public class KaraokeLyricsControl : Control
             }
         }
         
+        // 强制重置逻辑：如果是最后一对歌词（后续没有更多歌词），为了保证结尾显示的稳定性
+        // 避免与视频硬字幕错位，强制重置回正常模式。
+        if (nextTopLine == null)
+        {
+            shouldSwapLines = false;
+            _displaySwapped = false;
+        }
+        
         // 确定要显示的第一行（上方）
         // 优先级：1. 交换模式 2. 单行模式下的"顶行" 3. 预览下一句 4. 正常的topLine
         LyricLine? displayTop;
