@@ -1085,11 +1085,21 @@ public class KaraokeLyricsControl : Control
         {
             int gapBetweenLines = displayBottom.StartTimeMs - topLine.EndTimeMs;
             int msUntilBottomStart = displayBottom.StartTimeMs - position;
-            
+
             // 如果上下两句间隔超过阈值，且还没进入第二行的指示灯倒计时范围
             if (gapBetweenLines >= IdleGapThresholdMs && msUntilBottomStart > IndicatorDurationMs)
             {
-                shouldHideBottomLine = true;
+                // 单行模式：当前行与下一行间隔太长
+                // 优化：如果上一对的第二行存在，继续保留显示它（与视频硬字幕保持一致）
+                if (prevBottomLine != null)
+                {
+                    displayBottom = prevBottomLine;
+                    showingPrevBottomLine = true;  // 标记为保留显示
+                }
+                else
+                {
+                    shouldHideBottomLine = true;
+                }
             }
         }
         
