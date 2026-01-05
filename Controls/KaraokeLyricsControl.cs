@@ -907,26 +907,32 @@ public class KaraokeLyricsControl : Control
                 }
             }
         }
-        
-        // 强制重置逻辑：如果是最后一对歌词（后续没有更多歌词），为了保证结尾显示的稳定性
-        // 避免与视频硬字幕错位，强制重置回正常模式。
-        if (nextTopLine == null)
-        {
-            shouldSwapLines = false;
-            _displaySwapped = false;
-        }
-        
+
+        // 注意：移除了之前的"强制重置"逻辑
+        // 原因：当处于交换模式时，到达最后一对歌词不应该立即重置，
+        // 否则会导致歌词位置突然交换，造成"闪现"效果。
+        // 交换模式应该保持到当前这对歌词唱完。
+
         // 确定要显示的第一行（上方）
-        // 优先级：1. 交换模式 2. 单行模式下的"顶行" 3. 预览下一句 4. 正常的topLine
+        // 优先级：1. 交换模式 2. 交换模式下的最后单行 3. 单行模式下的"顶行" 4. 预览下一句 5. 正常的topLine
         LyricLine? displayTop;
         bool isPromotedLine = false;  // 标记是否是"顶行"的歌词
         bool isSwappedMode = false;  // 标记是否是交换模式
-        
+        bool isLastSingleLineInSwapMode = false;  // 最后一对单行且处于交换模式，需要保持在line2
+
         if (shouldSwapLines && bottomLine != null)
         {
             // 交换模式：line1显示bottomLine（原本应该在line2的）
             displayTop = bottomLine;
             isSwappedMode = true;
+        }
+        else if (shouldSwapLines && bottomLine == null && topLine != null)
+        {
+            // 修复：交换模式下的最后一对单行歌词
+            // 为了保持位置连续性（因为在预览时它在line2显示），
+            // 这个单行应该继续在line2显示，line1显示上一行（已唱完状态）或空
+            isLastSingleLineInSwapMode = true;
+            displayTop = prevBottomLine;  // line1显示上一行（可能为null，会显示空）
         }
         else if (shouldPromoteBottomToTop && bottomLine != null)
         {
@@ -1019,9 +1025,17 @@ public class KaraokeLyricsControl : Control
         
         bool shouldHideBottomLine = false;
         bool showPreviewInLine2 = false;  // 是否在line2显示预览（顶行模式时）
-        
+
+        // 交换模式下最后一对单行：topLine 应该显示在 line2
+        if (isLastSingleLineInSwapMode && topLine != null)
+        {
+            // 最后一对只有一行，且之前是交换模式
+            // 为了保持位置连续性，将这个单行显示在 line2
+            displayBottom = topLine;
+            showingPrevBottomLine = false;  // 不是延迟保留，是正在唱的行
+        }
         // 交换模式：line2显示topLine（原本应该在line1的）
-        if (isSwappedMode && topLine != null)
+        else if (isSwappedMode && topLine != null)
         {
             // 如果处于预览下一句的状态（通常是BottomLine快唱完了）
             // 且下一句距离不远，则在Line2预览NextTopLine
