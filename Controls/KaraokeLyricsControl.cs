@@ -156,7 +156,7 @@ public class KaraokeLyricsControl : Control
     /// <summary>空闲间隔阈值（毫秒）：歌词行之间停顿超过此值时隐藏歌词，默认5000ms（5秒）</summary>
     public static readonly DependencyProperty IdleGapThresholdMsProperty =
         DependencyProperty.Register(nameof(IdleGapThresholdMs), typeof(int), typeof(KaraokeLyricsControl),
-            new PropertyMetadata(2000));
+            new PropertyMetadata(5000));
 
     #endregion
 
@@ -788,27 +788,40 @@ public class KaraokeLyricsControl : Control
         int line1Index = pairIndex * 2;      // 组内第一行（上方，靠左）
         int line2Index = pairIndex * 2 + 1;  // 组内第二行（下方，靠右）
         int nextLine1Index = (pairIndex + 1) * 2;  // 下一对的第一行
+        int prevLine2Index = pairIndex * 2 - 1;   // 上一对的第二行
 
         LyricLine? topLine = (line1Index >= 0 && line1Index < _lines.Count) ? _lines[line1Index] : null;
         LyricLine? bottomLine = (line2Index >= 0 && line2Index < _lines.Count) ? _lines[line2Index] : null;
         LyricLine? nextTopLine = (nextLine1Index >= 0 && nextLine1Index < _lines.Count) ? _lines[nextLine1Index] : null;
+        LyricLine? prevBottomLine = (prevLine2Index >= 0 && prevLine2Index < _lines.Count) ? _lines[prevLine2Index] : null;
 
         // 判断是否应该提前预览下一句
         // 条件1：正在唱第二行且剩余时间少于 NextLinePreviewMs
         // 条件2：第二行已唱完但下一对还没开始（间奏期间继续显示预览）
         // 注意：如果是间奏后显示下一对，则不需要再预览
+        // 重要：如果当前pair与下一pair之间有长间奏，也不应该预览，避免歌词"跳"一下
         bool shouldPreviewNext = false;
         if (!shouldShowNextPair && NextLinePreviewMs > 0 && positionInPair == 1 && bottomLine != null && nextTopLine != null)
         {
-            int msRemainingLine2 = bottomLine.EndTimeMs - position;
+            // 检查当前pair第二行与下一pair第一行之间的间隔
+            int gapToNextPair = nextTopLine.StartTimeMs - bottomLine.EndTimeMs;
+            
+            // 如果间隔超过阈值，说明会进入间奏，不应该预览
+            // 应该保持当前双行显示，然后同时消失进入间奏
+            bool hasLongInterlude = IdleGapThresholdMs > 0 && gapToNextPair >= IdleGapThresholdMs;
+            
+            if (!hasLongInterlude)
+            {
+                int msRemainingLine2 = bottomLine.EndTimeMs - position;
 
-            // 条件1：还在唱第二行，剩余时间少于阈值
-            bool nearEnd = msRemainingLine2 > 0 && msRemainingLine2 <= NextLinePreviewMs;
+                // 条件1：还在唱第二行，剩余时间少于阈值
+                bool nearEnd = msRemainingLine2 > 0 && msRemainingLine2 <= NextLinePreviewMs;
 
-            // 条件2：第二行已唱完，但下一对还没开始（间奏期间继续预览）
-            bool inGap = msRemainingLine2 <= 0 && position < nextTopLine.StartTimeMs;
+                // 条件2：第二行已唱完，但下一对还没开始（短间隔期间继续预览）
+                bool inGap = msRemainingLine2 <= 0 && position < nextTopLine.StartTimeMs;
 
-            shouldPreviewNext = nearEnd || inGap;
+                shouldPreviewNext = nearEnd || inGap;
+            }
         }
 
         // 更新第一行（上方，靠左）
@@ -885,11 +898,29 @@ public class KaraokeLyricsControl : Control
 
         // 更新第二行（下方，靠右）
         // 智能单行/双行模式：如果第二行与第一行间隔太长，只显示当前行
-        bool shouldHideBottomLine = false;
-        if (bottomLine != null && topLine != null && IdleGapThresholdMs > 0)
+        
+        // === 延迟保留上一对第二行的逻辑 ===
+        // 当刚切换到新pair的第一行时，如果上一对的第二行刚唱完，继续显示它
+        // 这样避免歌词突然消失，过渡更自然
+        LyricLine? displayBottom = bottomLine;  // 默认显示当前pair的第二行
+        bool showingPrevBottomLine = false;     // 是否正在显示上一对的第二行
+        
+        if (positionInPair == 0 && prevBottomLine != null)
         {
-            int gapBetweenLines = bottomLine.StartTimeMs - topLine.EndTimeMs;
-            int msUntilBottomStart = bottomLine.StartTimeMs - position;
+            int timeSincePrevEnd = position - prevBottomLine.EndTimeMs;
+            // 如果上一对的第二行刚唱完（在延迟时间内），继续显示它
+            if (timeSincePrevEnd >= 0 && timeSincePrevEnd < HideDelayMs)
+            {
+                displayBottom = prevBottomLine;
+                showingPrevBottomLine = true;
+            }
+        }
+        
+        bool shouldHideBottomLine = false;
+        if (displayBottom != null && topLine != null && IdleGapThresholdMs > 0 && !showingPrevBottomLine)
+        {
+            int gapBetweenLines = displayBottom.StartTimeMs - topLine.EndTimeMs;
+            int msUntilBottomStart = displayBottom.StartTimeMs - position;
             
             // 如果上下两句间隔超过阈值，且还没进入第二行的指示灯倒计时范围
             if (gapBetweenLines >= IdleGapThresholdMs && msUntilBottomStart > IndicatorDurationMs)
@@ -898,10 +929,10 @@ public class KaraokeLyricsControl : Control
             }
         }
         
-        if (bottomLine != null && !shouldHideBottomLine)
+        if (displayBottom != null && !shouldHideBottomLine)
         {
-            var role = GetRole(bottomLine.Role);
-            _line2.Text = bottomLine.FullText;
+            var role = GetRole(displayBottom.Role);
+            _line2.Text = displayBottom.FullText;
             _line2.NormalFill = new SolidColorBrush(role.NormalColor);
             _line2.HighlightFill = CreateHighlightBrush(role.HighlightColor);
             _line2.Stroke = new SolidColorBrush(role.StrokeColor);
@@ -911,24 +942,33 @@ public class KaraokeLyricsControl : Control
             _line2.LetterSpacing = LyricsLetterSpacing;
 
             // 第二行进度
-            if (position < bottomLine.StartTimeMs)
+            if (position < displayBottom.StartTimeMs)
             {
                 _line2.Progress = 0;  // 还没开始唱
             }
-            else if (position >= bottomLine.EndTimeMs)
+            else if (position >= displayBottom.EndTimeMs)
             {
                 _line2.Progress = 1.0;  // 已经唱完
             }
             else
             {
-                _line2.Progress = CalculateProgress(bottomLine, position);  // 正在唱
+                _line2.Progress = CalculateProgress(displayBottom, position);  // 正在唱
             }
 
-            // 指示灯：只有正在唱第二行且还没开始时显示
-            // 但如果是单行模式（上下句间隔太长），不显示指示灯
-            int msUntilStart = bottomLine.StartTimeMs - position;
-            bool shouldShowIndicator = !isSingleLineMode && (positionInPair == 1) && ShouldShowIndicator(line2Index);
-            UpdateIndicator(_indicator2, shouldShowIndicator ? msUntilStart : 0);
+            // 指示灯逻辑
+            // 如果正在显示上一对的第二行（延迟保留期间），不显示指示灯
+            if (showingPrevBottomLine)
+            {
+                UpdateIndicator(_indicator2, 0);
+            }
+            else
+            {
+                // 正常情况：只有正在唱第二行且还没开始时显示
+                // 但如果是单行模式（上下句间隔太长），不显示指示灯
+                int msUntilStart = displayBottom.StartTimeMs - position;
+                bool shouldShowIndicator = !isSingleLineMode && (positionInPair == 1) && ShouldShowIndicator(line2Index);
+                UpdateIndicator(_indicator2, shouldShowIndicator ? msUntilStart : 0);
+            }
         }
         else
         {
