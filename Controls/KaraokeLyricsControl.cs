@@ -53,6 +53,9 @@ public class KaraokeLyricsControl : Control
     /// <summary>动态角色颜色分配（每次加载歌词重置）</summary>
     private Dictionary<string, LyricRole> _dynamicRoleCache = new();
     private int _dynamicColorIndex = 0;
+    
+    /// <summary>显示交换模式：当进入单行模式后，后续pair需要交换line1/line2的显示位置</summary>
+    private bool _displaySwapped = false;
 
     #endregion
 
@@ -157,6 +160,11 @@ public class KaraokeLyricsControl : Control
     public static readonly DependencyProperty IdleGapThresholdMsProperty =
         DependencyProperty.Register(nameof(IdleGapThresholdMs), typeof(int), typeof(KaraokeLyricsControl),
             new PropertyMetadata(5000));
+
+    /// <summary>歌曲结束延迟（毫秒）：最后一行歌词唱完后，延迟此时间再清空歌词显示，默认2000ms（2秒）</summary>
+    public static readonly DependencyProperty EndDelayMsProperty =
+        DependencyProperty.Register(nameof(EndDelayMs), typeof(int), typeof(KaraokeLyricsControl),
+            new PropertyMetadata(2000));
 
     #endregion
 
@@ -332,6 +340,17 @@ public class KaraokeLyricsControl : Control
         set => SetValue(IdleGapThresholdMsProperty, value);
     }
 
+    /// <summary>
+    /// 歌曲结束延迟（毫秒）
+    /// 最后一行歌词唱完后，延迟此时间再清空歌词显示
+    /// 默认 2000ms（2秒）
+    /// </summary>
+    public int EndDelayMs
+    {
+        get => (int)GetValue(EndDelayMsProperty);
+        set => SetValue(EndDelayMsProperty, value);
+    }
+
     /// <summary>角色配置</summary>
     public Dictionary<string, LyricRole> Roles
     {
@@ -441,6 +460,7 @@ public class KaraokeLyricsControl : Control
         ApplyGlobalDelay();  // 应用全局延迟
         Duration = metadata.Total > 0 ? metadata.Total + GlobalDelayMs : (lines.LastOrDefault()?.EndTimeMs ?? 0);
         _currentLineIndex = -1;
+        _displaySwapped = false;
         UpdateDisplay();
     }
 
@@ -456,6 +476,7 @@ public class KaraokeLyricsControl : Control
         ApplyGlobalDelay();  // 应用全局延迟
         Duration = metadata.Total > 0 ? metadata.Total + GlobalDelayMs : (lines.LastOrDefault()?.EndTimeMs ?? 0);
         _currentLineIndex = -1;
+        _displaySwapped = false;
         UpdateDisplay();
     }
 
@@ -685,10 +706,9 @@ public class KaraokeLyricsControl : Control
         var lastLine = _lines[_lines.Count - 1];
         if (position >= lastLine.EndTimeMs)
         {
-            // 歌曲已结束，延迟一段时间后再清空歌词显示
-            // 使用 IdleGapThresholdMs 作为结束后的缓冲时间
+            // 歌曲已结束，延迟 EndDelayMs 后再清空歌词显示
             int timeSinceEnd = position - lastLine.EndTimeMs;
-            if (IdleGapThresholdMs <= 0 || timeSinceEnd >= IdleGapThresholdMs)
+            if (timeSinceEnd >= EndDelayMs)
             {
                 _line1.Text = string.Empty;
                 _line1.Progress = 0;
@@ -825,9 +845,11 @@ public class KaraokeLyricsControl : Control
         }
 
         // 更新第一行（上方，靠左）
-        // 智能单行模式：如果正在唱第二行，且上下两句间隔太长，隐藏第一行
+        // 智能单行模式：如果上下两句间隔太长，进入单行模式
         bool shouldHideTopLine = false;
         bool isSingleLineMode = false;  // 是否处于单行模式（上下句间隔太长）
+        bool shouldPromoteBottomToTop = false;  // 是否应该将第二行"顶"到第一行位置
+        
         if (topLine != null && bottomLine != null && IdleGapThresholdMs > 0)
         {
             int gapBetweenLines = bottomLine.StartTimeMs - topLine.EndTimeMs;
@@ -835,17 +857,88 @@ public class KaraokeLyricsControl : Control
             if (gapBetweenLines >= IdleGapThresholdMs)
             {
                 isSingleLineMode = true;
-                // 如果正在唱第二行，隐藏第一行
+                // 如果正在唱第二行（positionInPair == 1），将其"顶"到第一行位置
                 if (positionInPair == 1)
                 {
-                    shouldHideTopLine = true;
+                    shouldHideTopLine = true;  // 隐藏原本的第一行
+                    shouldPromoteBottomToTop = true;  // 将第二行顶到第一行位置
                 }
             }
         }
         
-        LyricLine? displayTop = shouldPreviewNext ? nextTopLine : topLine;
+        // 位置连续性检测（交换模式）：
+        // 如果前一pair是单行模式（顶行），当前pair需要交换line1和line2的显示位置
+        // 这样预览在line2的歌词开始唱后仍然保持在line2位置
+        bool shouldSwapLines = _displaySwapped; // 默认继承之前的交换状态
         
-        if (displayTop != null && !shouldHideTopLine)
+        if (IdleGapThresholdMs > 0 && prevBottomLine != null)
+        {
+            // 检查当前Pair与上一Pair的间隔
+            int gapFromPrev = (topLine?.StartTimeMs ?? 0) - prevBottomLine.EndTimeMs;
+            
+            // 优化重置逻辑：
+            // 不需要等到 IdleGapThresholdMs (5秒) 才重置
+            // 只要间隔足够长（例如3秒，或者上一句已经消失），就应该重置为正常顺序
+            // 这样可以更好地匹配硬字幕在新段落的布局重置
+            int resetThreshold = Math.Min(IdleGapThresholdMs, 3000); 
+            
+            // 如果间隔很大（间奏/新段落），重置交换状态
+            if (gapFromPrev >= resetThreshold)
+            {
+                shouldSwapLines = false;
+                _displaySwapped = false;
+            }
+            // 如果不在单行模式，且之前没有交换，检查是否需要开始交换（因为上一Pair是单行模式）
+            else if (!isSingleLineMode && !_displaySwapped)
+            {
+                // 检查上一pair的第二行和第一行之间的间隔
+                int prevPairLine1Index = (pairIndex - 1) * 2;
+                if (prevPairLine1Index >= 0 && prevPairLine1Index < _lines.Count)
+                {
+                    var prevPairLine1 = _lines[prevPairLine1Index];
+                    int prevPairGap = prevBottomLine.StartTimeMs - prevPairLine1.EndTimeMs;
+                    
+                    // 如果上一pair是单行模式（间隔超过阈值），则进入交换模式
+                    if (prevPairGap >= IdleGapThresholdMs)
+                    {
+                        shouldSwapLines = true;
+                        _displaySwapped = true; // 锁定交换模式
+                    }
+                }
+            }
+        }
+        
+        // 确定要显示的第一行（上方）
+        // 优先级：1. 交换模式 2. 单行模式下的"顶行" 3. 预览下一句 4. 正常的topLine
+        LyricLine? displayTop;
+        bool isPromotedLine = false;  // 标记是否是"顶行"的歌词
+        bool isSwappedMode = false;  // 标记是否是交换模式
+        
+        if (shouldSwapLines && bottomLine != null)
+        {
+            // 交换模式：line1显示bottomLine（原本应该在line2的）
+            displayTop = bottomLine;
+            isSwappedMode = true;
+        }
+        else if (shouldPromoteBottomToTop && bottomLine != null)
+        {
+            // 单行模式：将第二行"顶"到第一行位置显示
+            displayTop = bottomLine;
+            isPromotedLine = true;
+        }
+        else if (shouldPreviewNext && nextTopLine != null)
+        {
+            displayTop = nextTopLine;
+        }
+        else
+        {
+            displayTop = topLine;
+        }
+        
+        // 显示第一行：
+        // - 正常情况：displayTop不为空且不需要隐藏
+        // - 顶行模式：isPromotedLine为true，显示被顶上来的底行
+        if (displayTop != null && (!shouldHideTopLine || isPromotedLine))
         {
             var role = GetRole(displayTop.Role);
             _line1.Text = displayTop.FullText;
@@ -917,7 +1010,56 @@ public class KaraokeLyricsControl : Control
         }
         
         bool shouldHideBottomLine = false;
-        if (displayBottom != null && topLine != null && IdleGapThresholdMs > 0 && !showingPrevBottomLine)
+        bool showPreviewInLine2 = false;  // 是否在line2显示预览（顶行模式时）
+        
+        // 交换模式：line2显示topLine（原本应该在line1的）
+        if (isSwappedMode && topLine != null)
+        {
+            // 如果处于预览下一句的状态（通常是BottomLine快唱完了）
+            // 且下一句距离不远，则在Line2预览NextTopLine
+            if (shouldPreviewNext && nextTopLine != null && bottomLine != null)
+            {
+                int gapToNext = nextTopLine.StartTimeMs - bottomLine.EndTimeMs;
+                if (IdleGapThresholdMs <= 0 || gapToNext < IdleGapThresholdMs)
+                {
+                    displayBottom = nextTopLine;
+                    showPreviewInLine2 = true;
+                }
+                else
+                {
+                    displayBottom = topLine;
+                }
+            }
+            else
+            {
+                displayBottom = topLine;
+            }
+        }
+        // 如果第二行已经被"顶"到第一行位置显示了
+        else if (isPromotedLine)
+        {
+            // 检查是否可以在line2预览下一句歌词
+            // 下一句是 nextTopLine（下一pair的第一行）
+            if (nextTopLine != null)
+            {
+                int gapToNextLine = nextTopLine.StartTimeMs - bottomLine!.EndTimeMs;
+                // 如果下一句距离不太远（不超过间奏阈值），就预览显示
+                if (IdleGapThresholdMs <= 0 || gapToNextLine < IdleGapThresholdMs)
+                {
+                    displayBottom = nextTopLine;
+                    showPreviewInLine2 = true;
+                }
+                else
+                {
+                    shouldHideBottomLine = true;  // 下一句太远，不预览
+                }
+            }
+            else
+            {
+                shouldHideBottomLine = true;  // 没有下一句，隐藏line2
+            }
+        }
+        else if (displayBottom != null && topLine != null && IdleGapThresholdMs > 0 && !showingPrevBottomLine)
         {
             int gapBetweenLines = displayBottom.StartTimeMs - topLine.EndTimeMs;
             int msUntilBottomStart = displayBottom.StartTimeMs - position;
@@ -956,8 +1098,8 @@ public class KaraokeLyricsControl : Control
             }
 
             // 指示灯逻辑
-            // 如果正在显示上一对的第二行（延迟保留期间），不显示指示灯
-            if (showingPrevBottomLine)
+            // 如果正在显示上一对的第二行（延迟保留期间），或者显示预览，不显示指示灯
+            if (showingPrevBottomLine || showPreviewInLine2)
             {
                 UpdateIndicator(_indicator2, 0);
             }
