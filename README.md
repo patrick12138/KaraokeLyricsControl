@@ -1,6 +1,6 @@
 ﻿# KaraokeLyricsControl
 
-[中文](README.zh-CN.md) | **English**
+**English** | [简体中文](README.zh-CN.md)
 
 A WPF karaoke lyrics control library for .NET 6 that supports KRC and KSC lyric formats, per-word highlight timing, and customizable rendering.
 

@@ -1,6 +1,6 @@
 ﻿# KaraokeLyricsControl
 
-**中文** | [English](README.md)
+[English](README.md) | **简体中文**
 
 一个基于 .NET 6 的 WPF KTV 歌词控件库，支持 KRC 和 KSC 歌词格式、逐字高亮时序与可定制渲染。
 
